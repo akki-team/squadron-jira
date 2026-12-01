@@ -1,3 +1,5 @@
+mod events;
+mod inbox;
 mod jira;
 
 use base64::Engine;
@@ -633,12 +635,76 @@ fn post(message: Value) {
     host::panel_post("main", &message.to_string());
 }
 
-fn answer(to: &str, kind: &str, agent: &Agent, message: &Value) -> Result<Value, String> {
+fn page_answer(to: &str, kind: &str, message: &Value) -> Result<Value, String> {
     let text = |k: &str| message[k].as_str().unwrap_or_default().to_string();
     Ok(match kind {
         "ready" => json!({
             "type": "init",
+            "page": true,
+            "accounts": host::accounts().iter().map(|a| json!({ "id": a.id, "site": field(a, "site") })).collect::<Vec<_>>(),
+            "events": inbox::view(),
+        }),
+        "read" => {
+            let ids: Vec<String> = message["ids"].as_array().into_iter().flatten().map(jira::text).collect();
+            inbox::read(&ids, message["all"] == true, None);
+            json!({ "type": "read" })
+        }
+        "ticket" => json!({ "type": "ticket", "ticket": inbox::ticket_for(&text("account"), &text("key"))? }),
+        "thumb" => json!({ "type": "thumb", "id": text("id"), "url": thumb(&account(&text("account"))?, &text("id"))? }),
+        "open" => {
+            open(&account(&text("account"))?, &text("id"), &text("name"))?;
+            json!({ "type": "opened", "id": text("id") })
+        }
+        _ => return Err(format!("Unknown request {kind}.")),
+    })
+    .map(|mut v| {
+        v["to"] = json!(to);
+        v
+    })
+}
+
+fn settings_answer(message: &Value) -> Value {
+    match message["type"].as_str().unwrap_or_default() {
+        "override" => inbox::set_override(&jira::text(&message["folder"]), &jira::text(&message["option"]), message["value"].as_bool()),
+        "site" => {
+            inbox::watch(&jira::text(&message["id"]), message["on"] != false);
+            host::set_timer(10);
+        }
+        _ => {}
+    }
+    inbox::publish();
+    inbox::settings()
+}
+
+fn tick() {
+    let errors = inbox::poll();
+    for e in errors {
+        host::log(&e);
+    }
+    inbox::publish();
+    host::set_timer(inbox::every());
+}
+
+fn answer(to: &str, kind: &str, agent: &Agent, message: &Value) -> Result<Value, String> {
+    let text = |k: &str| message[k].as_str().unwrap_or_default().to_string();
+    Ok(match kind {
+        "ready" => {
+            let linked = !sources(&agent.project).is_empty();
+            if linked != inbox::linked().contains(&agent.project) {
+                inbox::link(&agent.project, linked);
+            }
+            if let Some(p) = host::state_get("pending").and_then(|s| serde_json::from_str::<Value>(&s).ok()) {
+                host::state_set("pending", None);
+                if p["agent"] == agent.id.as_str() && now().saturating_sub(p["at"].as_u64().unwrap_or(0)) < 20_000
+                    && let Ok(found) = account(&jira::text(&p["account"])).and_then(|a| ticket(&a, &jira::text(&p["key"]))) {
+                        host::insert_prompt(&agent.id, &jira::context(&found));
+                    }
+            }
+            json!({
+            "type": "init",
             "project": agent.project,
+            "agent": agent.id,
+            "events": inbox::view(),
             "accounts": host::accounts().iter().map(|a| json!({ "id": a.id, "site": field(a, "site") })).collect::<Vec<_>>(),
             "sources": sources(&agent.project),
             "launched": launched(&agent.project),
@@ -646,7 +712,26 @@ fn answer(to: &str, kind: &str, agent: &Agent, message: &Value) -> Result<Value,
             "rail": host::state_get("rail").as_deref() != Some("off"),
             "order": host::state_get(&format!("order:{}", agent.project)).and_then(|s| serde_json::from_str::<Value>(&s).ok()).unwrap_or(json!([])),
             "filters": host::state_get(&format!("filters:{}", agent.project)).and_then(|s| serde_json::from_str::<Value>(&s).ok()).unwrap_or(json!({})),
-        }),
+            })
+        }
+        "read" => {
+            let ids: Vec<String> = message["ids"].as_array().into_iter().flatten().map(jira::text).collect();
+            inbox::read(&ids, message["all"] == true, Some(&agent.project));
+            json!({ "type": "read" })
+        }
+        "peers" => {
+            let list = host::agents()?;
+            json!({ "type": "peers", "agents": list.iter().filter(|a| a.agent.project == agent.project && a.agent.id != agent.id).map(|a| json!({ "id": a.agent.id, "name": a.agent.name, "status": a.status, "since": a.since })).collect::<Vec<_>>() })
+        }
+        "send" => {
+            let to = text("agent");
+            host::state_set("pending", Some(&json!({ "agent": to, "account": text("account"), "key": text("key"), "at": now() }).to_string()));
+            if let Err(e) = host::show_agent(&to) {
+                host::state_set("pending", None);
+                return Err(e);
+            }
+            json!({ "type": "sent", "key": text("key") })
+        }
         "filters" => {
             let filters = &message["filters"];
             let saved = filters.to_string();
@@ -714,6 +799,8 @@ fn answer(to: &str, kind: &str, agent: &Agent, message: &Value) -> Result<Value,
             let list: Vec<Source> = list.into_iter().filter(|s| jira::project_key(&s.key)).collect();
             let saved = serde_json::to_string(&list).map_err(|e| e.to_string())?;
             host::state_set(&format!("sources:{}", agent.project), (!list.is_empty()).then_some(saved.as_str()));
+            inbox::link(&agent.project, !list.is_empty());
+            inbox::publish();
             json!({ "type": "sources", "sources": list })
         }
         _ => return Err(format!("Unknown request {kind}.")),
@@ -740,7 +827,24 @@ fn lines(list: &[jira::Summary]) -> String {
 impl Extension for Jira {
     fn on_event(name: String, agent: Option<Agent>, data: String) {
         match name.as_str() {
-            "accounts.changed" => post(json!({ "type": "changed", "to": "*" })),
+            "started" => {
+                inbox::publish();
+                host::set_timer(10);
+            }
+            "timer" => tick(),
+            "options.changed" => {
+                inbox::publish();
+                host::set_timer(inbox::every());
+            }
+            "settings.message" => {
+                let data: Value = serde_json::from_str(&data).unwrap_or_default();
+                host::settings_post(&settings_answer(&data["message"]).to_string());
+            }
+            "accounts.changed" => {
+                post(json!({ "type": "changed", "to": "*" }));
+                host::panel_post(inbox::PAGE, &json!({ "type": "changed", "to": "*" }).to_string());
+                host::set_timer(10);
+            }
             "new-agent.regenerate" => {
                 let data: Value = serde_json::from_str(&data).unwrap_or_default();
                 let chosen: Vec<String> = data["choices"]
@@ -782,6 +886,13 @@ impl Extension for Jira {
                 let data: Value = serde_json::from_str(&data).unwrap_or_default();
                 let message = &data["message"];
                 let (to, kind) = (jira::text(&message["to"]), jira::text(&message["type"]));
+                if data["panel"] == inbox::PAGE {
+                    let reply = page_answer(&to, &kind, message).unwrap_or_else(|error| {
+                        json!({ "type": "error", "to": to, "for": kind, "account": message["account"], "key": message["key"], "id": message["id"], "message": error })
+                    });
+                    host::panel_post(inbox::PAGE, &reply.to_string());
+                    return;
+                }
                 let Some(agent) = agent else { return };
                 let reply = answer(&to, &kind, &agent, message).unwrap_or_else(|error| {
                     json!({ "type": "error", "to": to, "for": kind, "account": message["account"], "key": message["key"], "id": message["id"], "message": error })

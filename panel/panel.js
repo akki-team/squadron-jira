@@ -1,4 +1,5 @@
 const me = Math.random().toString(36).slice(2)
+const PAGE = document.body.dataset.page === 'inbox'
 const fr = (navigator.language || '').toLowerCase().startsWith('fr')
 
 const T = fr
@@ -45,6 +46,25 @@ const T = fr
       showHint: 'Cliquez pour l’afficher',
       archiveHint: 'Cliquez pour l’ouvrir en lecture seule, dans l’archive',
       inserted: 'Ajouté à votre message.',
+      forYou: 'Pour vous',
+      unread: 'Non lus',
+      recent: '14 derniers jours',
+      markAll: 'Tout marquer comme lu',
+      markRead: 'Marquer comme lu, il reste ici jusqu’à votre départ',
+      nothingNew: 'Rien de nouveau pour vous dans Jira.',
+      nothingYet: 'Rien pour vous dans Jira ces 14 derniers jours.',
+      did: { mention: 'vous a mentionné', comment: 'a commenté', assigned: 'vous l’a assigné', status: 'a changé le statut' },
+      otherProjects: 'Autres projets Jira',
+      sendHere: 'Envoyer à cet agent',
+      sendHereHint: 'Le ticket va dans le message que vous écrivez à cet agent',
+      chooseAgent: 'Un autre agent du projet, ou un nouveau',
+      newAgent: 'Nouvel agent',
+      newAgentHint: 'Haiku écrit le premier message à partir du ticket',
+      searchAgent: 'Chercher un agent',
+      noAgentMatch: 'Aucun agent ne correspond.',
+      openOnly: 'Agents ouverts du projet, les archivés n’y sont pas.',
+      fromTicket: 'lancé depuis ce ticket',
+      pageNoSend: 'Ouvrez ce ticket à côté d’un agent pour le lui envoyer.',
       briefing: 'Haiku écrit la consigne…',
       description: 'Description',
       subtasks: 'Sous-tâches',
@@ -134,6 +154,25 @@ const T = fr
       showHint: 'Click to show it',
       archiveHint: 'Click to open it read only, in the archive',
       inserted: 'Added to your message.',
+      forYou: 'For you',
+      unread: 'Unread',
+      recent: 'Last 14 days',
+      markAll: 'Mark all as read',
+      markRead: 'Mark as read, it stays here until you leave',
+      nothingNew: 'Nothing new for you in Jira.',
+      nothingYet: 'Nothing for you in Jira over the last 14 days.',
+      did: { mention: 'mentioned you', comment: 'commented', assigned: 'assigned it to you', status: 'changed the status' },
+      otherProjects: 'Other Jira projects',
+      sendHere: 'Send to this agent',
+      sendHereHint: 'The ticket goes into the message you are writing to this agent',
+      chooseAgent: 'Another agent of the project, or a new one',
+      newAgent: 'New agent',
+      newAgentHint: 'Haiku writes the first message from the ticket',
+      searchAgent: 'Search an agent',
+      noAgentMatch: 'No agent matches.',
+      openOnly: 'Open agents of the project, archived ones are not listed.',
+      fromTicket: 'from this ticket',
+      pageNoSend: 'Open this ticket next to an agent to send it there.',
       briefing: 'Haiku is writing the instruction…',
       description: 'Description',
       subtasks: 'Subtasks',
@@ -211,6 +250,12 @@ const state = {
   mentions: {},
   chosen: [],
   filter: '',
+  tab: 'sprint',
+  events: [],
+  seen: new Set(),
+  evFilter: 'unread',
+  peers: null,
+  agentQuery: '',
 }
 
 const send = (type, extra = {}) => squadron.send({ ...extra, type, to: me })
@@ -377,7 +422,14 @@ squadron.on((msg) => {
     case 'changed':
       return send('ready')
     case 'init':
+      state.events = msg.events || []
+      if (msg.page) {
+        state.accounts = msg.accounts
+        state.view = state.view === 'ticket' ? 'ticket' : 'inbox'
+        break
+      }
       state.project = msg.project
+      state.agent = msg.agent || ''
       state.accounts = msg.accounts
       state.sources = msg.sources
       state.launched = msg.launched || {}
@@ -418,7 +470,15 @@ squadron.on((msg) => {
       state.launched = msg.launched || {}
       break
     case 'resumed':
+    case 'read':
+    case 'sent':
       return
+    case 'events':
+      state.events = msg.events || []
+      break
+    case 'peers':
+      state.peers = msg.agents || []
+      return floating()
     case 'inserted':
     case 'briefed':
       state.busy = ''
@@ -448,6 +508,97 @@ squadron.on((msg) => {
   }
   render()
 })
+
+const GLYPH = { mention: '@', comment: '“', assigned: '→', status: '⇄' }
+const ownEvents = () => (PAGE ? state.events : state.events.filter((e) => e.folder === state.project))
+const unreadCount = () => ownEvents().filter((e) => e.unread).length
+const shownEvents = () => ownEvents().filter((e) => state.evFilter !== 'unread' || e.unread || state.seen.has(e.id))
+
+function markRead(list) {
+  const ids = list.filter((e) => e.unread).map((e) => e.id)
+  if (!ids.length) return
+  for (const e of list) {
+    e.unread = false
+    state.seen.add(e.id)
+  }
+  send('read', { ids })
+}
+
+function openEvent(e) {
+  markRead(state.events.filter((x) => x.unread && x.account === e.account && x.key === e.key))
+  openTicket(e.account, e.key)
+}
+
+function eventRow(e) {
+  const stop = (fn) => (ev) => (ev.stopPropagation(), fn())
+  return h(
+    'div',
+    { class: `ev${e.unread ? ' unread' : ''}`, role: 'button', tabindex: '0', onclick: () => openEvent(e), onkeydown: (k) => k.key === 'Enter' && openEvent(e) },
+    h('span', { class: 'evdot' }),
+    h('span', { class: 'glyph', title: e.kind }, GLYPH[e.kind] || '·'),
+    h(
+      'div',
+      { class: 'what' },
+      h('div', { class: 'who-line' }, h('b', {}, e.who), ` ${T.did[e.kind] || ''}`, e.kind === 'status' && e.text ? ` · ${e.text}` : ''),
+      h('div', { class: 'line' }, h('span', { class: 'key' }, e.key), h('span', { class: 'title' }, e.title)),
+      e.kind !== 'status' && e.text && h('div', { class: 'quote' }, `“${e.text}”`),
+    ),
+    h('span', { class: 'when' }, ago(e.at)),
+    e.unread && h('span', { class: 'acts' }, h('button', { class: 'icon', title: T.markRead, 'aria-label': T.markRead, onclick: stop(() => (markRead([e]), render())) }, '✓')),
+  )
+}
+
+function eventTools() {
+  const n = unreadCount()
+  const seg = (value, ...label) => h('button', { 'aria-pressed': String(state.evFilter === value), onclick: () => ((state.evFilter = value), render()) }, ...label)
+  return h(
+    'div',
+    { class: 'tools' },
+    h('span', { class: 'segments' }, seg('unread', T.unread, n > 0 && h('span', { class: 'ucount' }, n)), seg('all', T.recent)),
+    h('span', { class: 'spacer' }),
+    n > 0 && h('button', { class: 'reset', onclick: () => (markRead(ownEvents()), render()) }, T.markAll),
+  )
+}
+
+function eventsEmpty() {
+  return h('p', { class: 'empty' }, state.evFilter === 'unread' ? T.nothingNew : T.nothingYet)
+}
+
+function tabs() {
+  const title = state.sprint?.sprints?.length ? state.sprint.sprints.join(' · ') : T.sprint
+  const n = unreadCount()
+  const tab = (value, ...label) => h('button', { 'aria-pressed': String(state.tab === value), onclick: () => ((state.tab = value), render()) }, ...label)
+  return h('span', { class: 'segments tabs' }, tab('sprint', title), tab('foryou', T.forYou, n > 0 && h('span', { class: 'ucount' }, n)))
+}
+
+function forYouView() {
+  const list = shownEvents()
+  return [h('div', { class: 'bar' }, tabs()), eventTools(), h('div', { class: 'body events' }, list.length ? list.map(eventRow) : eventsEmpty())]
+}
+
+function inboxView() {
+  const list = shownEvents()
+  const groups = new Map()
+  for (const e of list) {
+    const k = e.folder || ''
+    if (!groups.has(k)) groups.set(k, { name: e.project || T.otherProjects, list: [] })
+    groups.get(k).list.push(e)
+  }
+  const order = [...groups.entries()].sort(([a], [b]) => (a === '') - (b === ''))
+  return [
+    eventTools(),
+    h(
+      'div',
+      { class: 'body events' },
+      list.length
+        ? order.map(([k, g]) => {
+            const u = g.list.filter((e) => e.unread).length
+            return [h('h3', { class: 'pgroup' }, h('span', { class: k ? 'pname' : '' }, g.name), u > 0 && h('span', { class: 'ucount' }, u)), g.list.map(eventRow)]
+          })
+        : eventsEmpty(),
+    ),
+  ]
+}
 
 function bar(title, ...buttons) {
   return h('div', { class: 'bar' }, h('h2', {}, title), ...buttons)
@@ -612,6 +763,7 @@ function floating() {
   document.querySelectorAll('[data-menu]').forEach((b) => b.setAttribute('aria-expanded', String(b.dataset.menu === state.menu)))
   const anchor = state.menu && [...document.querySelectorAll('[data-menu]')].find((b) => b.dataset.menu === state.menu)
   const t = state.menuFor
+  if (anchor && t && state.menu.startsWith('send:')) return sendMenu(anchor, t)
   if (!anchor || !t || !agentsOf(t.key).length) {
     state.menu = ''
     state.peek = ''
@@ -640,6 +792,74 @@ function floating() {
   menu.style.top = `${r.bottom + 4 + m.height > innerHeight - 8 && r.top - 4 - m.height >= 8 ? r.top - 4 - m.height : r.bottom + 4}px`
   const hovered = state.peek && menu.querySelector(`[data-id="${CSS.escape(state.peek)}"]`)
   if (hovered) peek(hovered, agents.find((a) => a.id === state.peek))
+}
+
+function openSend(e, t) {
+  e.stopPropagation()
+  const id = `send:${t.account}:${t.key}`
+  state.peek = ''
+  state.menu = state.menu === id ? '' : id
+  state.menuFor = t
+  state.peers = null
+  state.agentQuery = ''
+  if (state.menu) send('peers')
+  floating()
+}
+
+function place(menu, anchor) {
+  const r = anchor.getBoundingClientRect()
+  const m = menu.getBoundingClientRect()
+  menu.style.left = `${clamp(r.left, 8, innerWidth - m.width - 8)}px`
+  menu.style.top = `${r.bottom + 4 + m.height > innerHeight - 8 && r.top - 4 - m.height >= 8 ? r.top - 4 - m.height : r.bottom + 4}px`
+}
+
+function sendMenu(anchor, t) {
+  const had = document.activeElement?.closest?.('#layer') || !layer.querySelector('.amenu.send')
+  const launched = new Set(agentsOf(t.key).map((a) => a.id))
+  const peers = (state.peers || []).slice().sort((a, b) => launched.has(b.id) - launched.has(a.id) || b.since - a.since)
+  const none = h('p', { class: 'empty', hidden: true }, T.noAgentMatch)
+  const filter = () => {
+    const q = state.agentQuery.trim().toLowerCase()
+    let n = 0
+    layer.querySelectorAll('.aitem[data-name]').forEach((b) => {
+      const ok = !q || b.dataset.name.includes(q)
+      b.hidden = !ok
+      n += ok
+    })
+    none.hidden = n > 0
+  }
+  const go = (a) => {
+    state.menu = ''
+    state.busy = ''
+    send('send', { agent: a.id, account: t.account, key: t.key })
+    floating()
+  }
+  const input = h('input', { type: 'search', placeholder: T.searchAgent, value: state.agentQuery, spellcheck: 'false', oninput: (e) => ((state.agentQuery = e.target.value), filter()) })
+  const menu = h(
+    'div',
+    { class: 'amenu send', role: 'menu' },
+    input,
+    state.agent && h('button', { class: 'aitem', role: 'menuitem', 'data-name': T.newAgent.toLowerCase(), onclick: () => launch(t) }, spark(), h('span', { class: 'what' }, h('span', { class: 'aname' }, T.newAgent), h('small', {}, T.newAgentHint))),
+    state.peers === null
+      ? h('p', { class: 'empty' }, T.loading)
+      : peers.map((a) =>
+          h(
+            'button',
+            { class: 'aitem', role: 'menuitem', 'data-name': (a.name || '').toLowerCase(), onclick: () => go(a) },
+            dot(a),
+            h('span', { class: 'what' }, h('span', { class: 'aname' }, a.name || '…'), h('small', {}, [labelOf(a), launched.has(a.id) && T.fromTicket].filter(Boolean).join(' · '))),
+          ),
+        ),
+    none,
+    h('p', { class: 'afoot' }, T.openOnly),
+  )
+  layer.replaceChildren(menu)
+  filter()
+  place(menu, anchor)
+  if (had) {
+    input.focus()
+    input.setSelectionRange(input.value.length, input.value.length)
+  }
 }
 
 function peek(item, a) {
@@ -809,7 +1029,7 @@ function columns() {
 }
 
 function sprintView() {
-  const title = state.sprint?.sprints?.length ? state.sprint.sprints.join(' · ') : T.sprint
+  if (state.tab === 'foryou') return forYouView()
   const board = state.layout === 'board'
   const redraw = () => {
     document.getElementById('list').replaceWith(board ? columns() : list())
@@ -833,8 +1053,10 @@ function sprintView() {
   }
   const layout = (value, label) => h('button', { 'aria-pressed': String(state.layout === value), onclick: () => ((state.layout = value), send('view', { view: value }), render()) }, label)
   return [
-    bar(
-      title,
+    h(
+      'div',
+      { class: 'bar' },
+      tabs(),
       h('span', { class: 'segments', role: 'group', 'aria-label': T.view }, layout('list', T.list), layout('board', T.board)),
       h('button', { class: 'icon', title: T.refresh, 'aria-label': T.refresh, onclick: loadSprint }, h('span', { class: state.loading ? 'spin' : '' }, '↻')),
       h('button', { class: 'icon', title: T.settings, 'aria-label': T.settings, onclick: openSetup }, '⚙'),
@@ -913,7 +1135,7 @@ function thread(t) {
 
 function ticketView() {
   const t = state.ticket
-  const back = h('button', { class: 'icon', title: T.back, 'aria-label': T.back, onclick: () => ((state.view = 'sprint'), (state.error = ''), (state.note = ''), render()) }, '←')
+  const back = h('button', { class: 'icon', title: T.back, 'aria-label': T.back, onclick: () => ((state.view = PAGE ? 'inbox' : 'sprint'), (state.error = ''), (state.note = ''), render()) }, '←')
   if (t.loading || t.failed) return [h('div', { class: 'bar' }, back, h('h2', {}, t.key)), h('div', { class: 'body' }, state.error ? h('p', { class: 'bad' }, state.error) : h('p', { class: 'empty' }, T.loading))]
   const facts = [
     [T.status, h('span', { class: `status ${t.category}` }, t.status)],
@@ -999,13 +1221,25 @@ function ticketView() {
       { class: 'body ticket' },
       h('div', { class: 'meta' }, h('span', { class: `kind ${tone(t.kind)}` }, (t.kind[0] || '?').toUpperCase()), t.kind, t.epic && h('span', { class: 'epic' }, t.epic.title)),
       h('h2', {}, t.title),
-      h(
-        'div',
-        { class: 'actions' },
-        agentButton(t, 'ticket'),
-        h('button', { disabled: !!state.busy, onclick: () => act('insert') }, T.insert),
-        h('button', { disabled: !!state.busy, title: T.briefHint, onclick: () => act('brief') }, state.busy === 'brief' ? h('span', { class: 'spin' }, '↻') : null, state.busy === 'brief' ? ' ' : null, T.brief),
-      ),
+      PAGE
+        ? h('p', { class: 'faint' }, T.pageNoSend)
+        : h(
+            'div',
+            { class: 'actions' },
+            h(
+              'span',
+              { class: 'sbtn' },
+              state.agent
+                ? h('button', { class: 'primary', disabled: !!state.busy, title: T.sendHereHint, onclick: () => act('insert') }, T.sendHere)
+                : h('button', { class: 'primary', disabled: !!state.busy, title: T.newAgentHint, onclick: () => launch(t) }, state.busy === `launch:${t.key}` ? h('span', { class: 'spin' }, '↻') : null, T.newAgent),
+              h(
+                'button',
+                { class: 'primary caret', 'data-menu': `send:${t.account}:${t.key}`, 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': T.chooseAgent, title: T.chooseAgent, disabled: !!state.busy, onclick: (e) => openSend(e, t) },
+                chevron(),
+              ),
+            ),
+            h('button', { disabled: !!state.busy, title: T.briefHint, onclick: () => act('brief') }, state.busy === 'brief' ? h('span', { class: 'spin' }, '↻') : null, state.busy === 'brief' ? ' ' : null, T.brief),
+          ),
       state.note && h('p', { class: 'note' }, state.note),
       state.error && h('p', { class: 'bad' }, state.error),
       h('div', { class: 'whole' }, main, side),
@@ -1076,8 +1310,8 @@ function render() {
   const app = document.getElementById('app')
   const focused = document.activeElement
   const at = focused?.tagName === 'INPUT' && focused.type !== 'checkbox' ? [...app.querySelectorAll('input')].indexOf(focused) : -1
-  const views = { loading: () => [h('div', { class: 'body' }, h('p', { class: 'empty' }, T.loading))], noAccount, sprint: sprintView, ticket: ticketView, setup: setupView }
-  app.className = state.view === 'sprint' && state.layout === 'board' ? 'is-board' : ''
+  const views = { loading: () => [h('div', { class: 'body' }, h('p', { class: 'empty' }, T.loading))], noAccount, sprint: sprintView, ticket: ticketView, setup: setupView, inbox: inboxView }
+  app.className = state.view === 'sprint' && state.tab === 'sprint' && state.layout === 'board' ? 'is-board' : ''
   app.replaceChildren(...views[state.view]().flat(Infinity).filter(Boolean))
   floating()
   if (at >= 0) {

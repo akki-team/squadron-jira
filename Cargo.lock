@@ -189,8 +189,8 @@ dependencies = [
 
 [[package]]
 name = "squadron_extension_api"
-version = "1.19.0"
-source = "git+https://github.com/akki-team/squadron-extensions#9b9bcbb5abf51737bf01a007ea00a42b4657f354"
+version = "1.20.0"
+source = "git+https://github.com/akki-team/squadron-extensions#4f659eac44ba7d3324d62940c803429f749f1f80"
 dependencies = [
  "serde",
  "serde_json",

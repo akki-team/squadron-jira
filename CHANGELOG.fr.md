@@ -1,5 +1,16 @@
 # Journal des modifications
 
+## 0.9.0 · 2026-12-01
+
+- Ce qui vous arrive dans Jira : assignations, mentions, commentaires et changements de statut sur vos tickets, consultés toutes les 2 minutes. Nécessite Squadron 0.73
+- Une page Jira dans le menu Extensions du header liste les événements non lus de tous les projets, groupés par projet Squadron
+- L’onglet Pour vous du panneau liste ceux du projet de l’agent
+- Un événement ouvert reste dans la liste jusqu’à ce que vous quittiez la page ou fermiez le panneau
+- Le nombre de non-lus s’affiche dans la vue d’ensemble et sur l’onglet du projet, ou seulement dans le menu Extensions si vous coupez Afficher dans la vue d’ensemble
+- Une notification système pour les mentions et les assignations
+- Les réglages choisissent quoi suivre, à quelle fréquence, la vue d’ensemble et la notification ; chaque projet peut surcharger une option, et chaque site peut être exclu
+- Envoyer à cet agent met le ticket dans votre message ; sa flèche l’envoie à un autre agent ouvert du projet ou en ouvre un nouveau
+
 ## 0.8.0 · 2026-11-26
 
 - `jira_attachment` donne directement les captures d’écran et les PDF à l’agent : plus de permission à accorder pour lire un fichier hors du projet. Nécessite Squadron 0.66
