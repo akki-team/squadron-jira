@@ -1,12 +1,12 @@
 {
   "id": "jira",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "api": 1,
-  "squadron": ">=0.66.0",
+  "squadron": ">=0.71.0",
   "name": { "en": "Jira", "fr": "Jira" },
   "description": {
-    "en": "The open sprint of your Jira projects next to your agents: read a ticket, put it in your message or turn it into an instruction",
-    "fr": "Le sprint en cours de vos projets Jira à côté de vos agents : lire un ticket, le mettre dans votre message ou en faire une consigne"
+    "en": "The open sprint of your Jira projects next to your agents, and what happens to you in Jira: read a ticket, send it to an agent or turn it into an instruction",
+    "fr": "Le sprint en cours de vos projets Jira à côté de vos agents, et ce qui vous arrive dans Jira : lire un ticket, l’envoyer à un agent ou en faire une consigne"
   },
   "logo": "logo.svg",
   "wasm": "target/wasm32-wasip2/release/jira.wasm",
@@ -24,13 +24,16 @@
           "kind": "secret",
           "hint": {
             "en": "Create API token (not “with scopes”)",
-            "fr": "Créer un jeton d’API (pas « avec des portées »)"
+            "fr": "Créer un jeton d’API (pas « avec des portées »)"
           },
           "url": "https://id.atlassian.com/manage-profile/security/api-tokens"
         }
       ]
     },
-    "panels": [{ "id": "main", "title": { "en": "Jira", "fr": "Jira" }, "page": "panel/index.html" }],
+    "panels": [
+      { "id": "main", "title": { "en": "Jira", "fr": "Jira" }, "page": "panel/index.html" },
+      { "id": "inbox", "title": { "en": "Jira", "fr": "Jira" }, "page": "panel/inbox.html" }
+    ],
     "items": [
       {
         "slot": "agent.tools",
@@ -40,6 +43,14 @@
         "icon": "logo",
         "words": ["jira", "sprint", "ticket"],
         "action": { "panel.open": "main" }
+      },
+      {
+        "slot": "header.pages",
+        "id": "inbox",
+        "label": { "en": "Jira", "fr": "Jira" },
+        "hint": { "en": "What happens to you in Jira", "fr": "Ce qui vous arrive dans Jira" },
+        "icon": "logo",
+        "action": { "panel.open": "inbox" }
       }
     ],
     "tools": [
@@ -66,6 +77,69 @@
         "description": "Searches Jira with a JQL query and lists up to 200 tickets per Jira site.",
         "input": { "type": "object", "properties": { "jql": { "type": "string", "description": "A JQL query, like project = RING AND status = \"In Progress\"." } }, "required": ["jql"] }
       }
-    ]
+    ],
+    "settings": {
+      "options": [
+        {
+          "id": "assigned",
+          "label": { "en": "Assigned to me", "fr": "Assigné à moi" },
+          "hint": { "en": "A ticket someone assigns to you", "fr": "Un ticket que quelqu’un vous assigne" },
+          "kind": "toggle",
+          "default": true
+        },
+        {
+          "id": "comments",
+          "label": { "en": "Comments", "fr": "Commentaires" },
+          "hint": { "en": "On the tickets you are assigned to, reported or watch", "fr": "Sur les tickets qui vous sont assignés, que vous avez créés ou que vous suivez" },
+          "kind": "toggle",
+          "default": true
+        },
+        {
+          "id": "mentions",
+          "label": { "en": "Mentions", "fr": "Mentions" },
+          "hint": { "en": "In a comment or a description", "fr": "Dans un commentaire ou une description" },
+          "kind": "toggle",
+          "default": true
+        },
+        {
+          "id": "status",
+          "label": { "en": "Status changes", "fr": "Changements de statut" },
+          "hint": { "en": "Of the tickets you are assigned to, reported or watch", "fr": "Des tickets qui vous sont assignés, que vous avez créés ou que vous suivez" },
+          "kind": "toggle",
+          "default": false
+        },
+        {
+          "id": "overview",
+          "label": { "en": "Show in the Overview", "fr": "Afficher dans la vue d’ensemble" },
+          "hint": {
+            "en": "A row at the top of the Overview, and a count on its tab and on the project’s tab",
+            "fr": "Une ligne en haut de la vue d’ensemble, et un compteur sur son onglet et sur celui du projet"
+          },
+          "kind": "toggle",
+          "default": true
+        },
+        {
+          "id": "notify",
+          "label": { "en": "System notification", "fr": "Notification système" },
+          "hint": { "en": "For mentions and assignments", "fr": "Pour les mentions et les assignations" },
+          "kind": "toggle",
+          "default": true
+        },
+        {
+          "id": "every",
+          "label": { "en": "Check Jira every", "fr": "Consulter Jira toutes les" },
+          "kind": "select",
+          "default": "2",
+          "choices": [
+            { "value": "1", "label": { "en": "1 minute", "fr": "1 minute" } },
+            { "value": "2", "label": { "en": "2 minutes", "fr": "2 minutes" } },
+            { "value": "5", "label": { "en": "5 minutes", "fr": "5 minutes" } },
+            { "value": "15", "label": { "en": "15 minutes", "fr": "15 minutes" } }
+          ]
+        }
+      ],
+      "page": "settings/index.html",
+      "title": { "en": "Projects and sites", "fr": "Projets et sites" }
+    }
   }
 }

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.0 · 2026-12-01
+
+- What happens to you in Jira: assignments, mentions, comments and status changes on your tickets, checked every 2 minutes. Needs Squadron 0.71
+- A Jira page in the header's Extensions menu lists the unread events of every project, grouped by Squadron project
+- The panel's For you tab lists those of the agent's project
+- An opened event stays in the list until you leave the page or close the panel
+- The unread count shows in the Overview and on the project's tab, or only in the Extensions menu if you turn off Show in the Overview
+- A system notification for mentions and assignments
+- Settings choose what to follow, how often, the Overview and the notification; each project can override any option, and each site can be left out
+- Send to this agent puts the ticket in your message; its ▾ sends it to another open agent of the project or opens a new one
+
 ## 0.8.0 · 2026-11-26
 
 - `jira_attachment` hands screenshots and PDFs straight to the agent: no more permission to read a file outside the project. Needs Squadron 0.66

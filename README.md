@@ -1,6 +1,6 @@
 # Jira
 
-A [Squadron](https://github.com/akki-team/squadron) extension that shows the open sprint of your Jira projects next to your agents, and gives your agents Jira tools.
+A [Squadron](https://github.com/akki-team/squadron) extension that shows the open sprint of your Jira projects next to your agents, tells you what happens to you in Jira, and gives your agents Jira tools.
 
 ## Use
 
@@ -11,10 +11,22 @@ A [Squadron](https://github.com/akki-team/squadron) extension that shows the ope
 
 The panel lists the tickets of the open sprints, grouped by status, with a search and a **Mine** filter. **Board** shows them in the columns of your Jira board, in its order, with filters by project, assignee, column, type, priority and epic that fold away: open the panel in full screen for it. Drag a column header to move it; **Jira order** puts them back. A ticket shows its fields, description, subtasks, linked tickets, attachments and comments, which you can search. From there, or from its card on the board:
 
-- **Launch agent** opens Squadron's New agent window, named after the ticket: Haiku writes the first message and Done when from the fields you keep checked, and the ticket goes with the first message. Regenerate asks Haiku again. Once a ticket has agents, the button becomes **Agent ▾**: its menu launches a new agent or brings back one launched from the ticket, and hovering an agent shows its state, its branch and when it was launched;
-- **Put in my message** adds the whole ticket to the message you are writing to the agent;
+- **Send to this agent** adds the whole ticket to the message you are writing to the agent. Its **▾** lists **New agent**, then the other open agents of the project, with a search: the agent you pick comes on screen with the ticket in its message;
+- **New agent** opens Squadron's New agent window, named after the ticket: Haiku writes the first message and Done when from the fields you keep checked, and the ticket goes with the first message. Regenerate asks Haiku again. On the board, a card's **Launch agent** does the same; once a ticket has agents, it becomes **Agent ▾**, which launches a new agent or brings back one launched from the ticket;
 - **Turn into an instruction** asks Haiku for the instruction and how to check it is done, and adds them to your message with the ticket;
 - an attachment opens in your app for it.
+
+### What happens to you
+
+Squadron checks your Jira sites every 2 minutes for what concerns you: a ticket assigned to you, a mention in a comment or a description, a comment or a status change on a ticket you are assigned to, reported or watch. The first check reads the last 14 days; only the last day comes unread.
+
+- **Jira** in the header's Extensions menu opens a page with the unread events of every project, grouped by Squadron project, then the Jira projects no Squadron project links. **Last 14 days** shows them all;
+- the **For you** tab of the panel shows those of the agent's project;
+- opening an event shows its ticket and marks the events of that ticket read: they stay in the list until you leave the page or close the panel;
+- with **Show in the Overview**, the unread count gets a row at the top of the Overview and counts on its tab, and on the project's tab when they all belong to one project; without it, only the Extensions menu counts them;
+- a system notification tells you about mentions and assignments, one by one or grouped from three.
+
+In Settings › Extensions › Jira, the options choose what to follow, the Overview, the notification and how often to check. Under them, each linked Squadron project can override any option, and each Jira site can be left out.
 
 Agents get four tools:
 
@@ -28,8 +40,8 @@ Agents get four tools:
 - `claude`, with any arguments: **Turn into an instruction** runs Claude Code on Haiku, with no tools;
 - `git`, with any arguments: reads the last commits and the branches to suggest Jira projects;
 - HTTPS requests to `api.media.atlassian.com`, where Jira sends attachments. The Jira sites you add need no permission;
-- `agents: read` and `agents: activity`: the state, the branch and the archive of the agents launched from a ticket, for the **Agent ▾** menu;
-- `agents: show`: brings back the agent you pick in that menu.
+- `agents: read` and `agents: activity`: the open agents of the project for **Send to this agent ▾**, and the state, the branch and the archive of the agents launched from a ticket, for the **Agent ▾** menu;
+- `agents: show`: brings the agent you pick in those menus on screen.
 
 The API token stays in the system keyring. Squadron adds it to the requests to its own site, and the extension never reads it.
 

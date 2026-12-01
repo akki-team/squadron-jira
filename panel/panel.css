@@ -1183,3 +1183,193 @@ input[type='checkbox']:checked::after {
 .body .denied {
   margin: 16px 0;
 }
+
+.ucount {
+  display: inline-grid;
+  place-items: center;
+  min-width: 16px;
+  height: 16px;
+  margin-left: 6px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--accent);
+  color: var(--ink);
+  font: 700 10.5px var(--sans);
+}
+
+.bar .tabs {
+  min-width: 0;
+  margin-right: auto;
+}
+
+.bar .tabs button {
+  display: inline-flex;
+  align-items: center;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.events h3.pgroup {
+  margin: 18px 0 4px;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.events h3.pgroup:first-child {
+  margin-top: 8px;
+}
+
+.events h3.pgroup .pname {
+  color: var(--text-strong);
+}
+
+.ev {
+  position: relative;
+  display: grid;
+  grid-template-columns: 8px 18px 1fr auto;
+  align-items: start;
+  gap: 4px 8px;
+  padding: 8px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.ev:hover,
+.ev:focus-visible {
+  background: var(--surface-1);
+  outline: none;
+}
+
+.ev .evdot {
+  width: 7px;
+  height: 7px;
+  margin-top: 7px;
+  border-radius: 50%;
+}
+
+.ev.unread .evdot {
+  background: var(--accent);
+}
+
+.ev .glyph {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border-radius: 3px;
+  background: var(--surface-3);
+  color: var(--text-muted);
+  font: 700 11px var(--mono);
+}
+
+.ev .what {
+  min-width: 0;
+}
+
+.ev .who-line {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.ev.unread .who-line {
+  color: var(--text-strong);
+}
+
+.ev .who-line b {
+  font-weight: 600;
+}
+
+.ev .line {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.ev .line .title {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ev .quote {
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--text-dim);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ev .when {
+  margin-top: 2px;
+  color: var(--text-dim);
+  font: 500 11.5px var(--mono);
+  white-space: nowrap;
+}
+
+.ev .acts {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  display: none;
+}
+
+.ev:hover .acts,
+.ev:focus-within .acts {
+  display: flex;
+}
+
+.ev.unread:hover .when {
+  visibility: hidden;
+}
+
+.sbtn {
+  display: inline-flex;
+}
+
+.sbtn > button:first-child {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.sbtn > .caret {
+  display: inline-grid;
+  place-items: center;
+  min-width: 0;
+  margin-left: 1px;
+  padding: 0 8px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.amenu.send input {
+  width: 100%;
+  height: 30px;
+  box-sizing: border-box;
+  margin-bottom: 4px;
+}
+
+.amenu [hidden] {
+  display: none;
+}
+
+.amenu .empty {
+  margin: 8px;
+}
+
+.afoot {
+  margin: 4px -4px -4px;
+  padding: 7px 10px;
+  border-top: 1px solid var(--border);
+  color: var(--text-dim);
+  font-size: 11.5px;
+}
