@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.0 · 2026-12-01
+
+- From the Jira page of the Extensions menu, a ticket starts a new agent in its Squadron project, or goes to one of its open agents with ▾
+
 ## 0.9.0 · 2026-12-01
 
 - What happens to you in Jira: assignments, mentions, comments and status changes on your tickets, checked every 2 minutes. Needs Squadron 0.73
