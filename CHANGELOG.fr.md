@@ -2,7 +2,7 @@
 
 ## 0.9.0 · 2026-12-01
 
-- Ce qui vous arrive dans Jira : assignations, mentions, commentaires et changements de statut sur vos tickets, consultés toutes les 2 minutes. Nécessite Squadron 0.71
+- Ce qui vous arrive dans Jira : assignations, mentions, commentaires et changements de statut sur vos tickets, consultés toutes les 2 minutes. Nécessite Squadron 0.73
 - Une page Jira dans le menu Extensions du header liste les événements non lus de tous les projets, groupés par projet Squadron
 - L’onglet Pour vous du panneau liste ceux du projet de l’agent
 - Un événement ouvert reste dans la liste jusqu’à ce que vous quittiez la page ou fermiez le panneau

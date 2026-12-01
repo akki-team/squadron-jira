@@ -2,7 +2,7 @@
 
 ## 0.9.0 · 2026-12-01
 
-- What happens to you in Jira: assignments, mentions, comments and status changes on your tickets, checked every 2 minutes. Needs Squadron 0.71
+- What happens to you in Jira: assignments, mentions, comments and status changes on your tickets, checked every 2 minutes. Needs Squadron 0.73
 - A Jira page in the header's Extensions menu lists the unread events of every project, grouped by Squadron project
 - The panel's For you tab lists those of the agent's project
 - An opened event stays in the list until you leave the page or close the panel
