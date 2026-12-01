@@ -53,6 +53,9 @@ const T = fr
       markRead: 'Marquer comme lu, il reste ici jusqu’à votre départ',
       nothingNew: 'Rien de nouveau pour vous dans Jira.',
       nothingYet: 'Rien pour vous dans Jira ces 14 derniers jours.',
+      caughtUp: 'Vous êtes à jour',
+      quiet: 'Deux semaines calmes',
+      seeRecent: 'Voir les 14 derniers jours →',
       did: { mention: 'vous a mentionné', comment: 'a commenté', assigned: 'vous l’a assigné', status: 'a changé le statut' },
       otherProjects: 'Autres projets Jira',
       sendHere: 'Envoyer à cet agent',
@@ -161,6 +164,9 @@ const T = fr
       markRead: 'Mark as read, it stays here until you leave',
       nothingNew: 'Nothing new for you in Jira.',
       nothingYet: 'Nothing for you in Jira over the last 14 days.',
+      caughtUp: 'All caught up',
+      quiet: 'Quiet fortnight',
+      seeRecent: 'See the last 14 days →',
       did: { mention: 'mentioned you', comment: 'commented', assigned: 'assigned it to you', status: 'changed the status' },
       otherProjects: 'Other Jira projects',
       sendHere: 'Send to this agent',
@@ -561,7 +567,21 @@ function eventTools() {
 }
 
 function eventsEmpty() {
-  return h('p', { class: 'empty' }, state.evFilter === 'unread' ? T.nothingNew : T.nothingYet)
+  const unread = state.evFilter === 'unread'
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.setAttribute('width', '20')
+  svg.setAttribute('height', '20')
+  svg.setAttribute('viewBox', '0 0 24 24')
+  svg.setAttribute('aria-hidden', 'true')
+  svg.innerHTML = unread ? '<path d="M5 12.5l4.5 4.5L19 7.5"/>' : '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>'
+  return h(
+    'div',
+    { class: 'calm' },
+    h('span', { class: unread ? 'mark done' : 'mark' }, svg),
+    h('p', { class: 'big' }, unread ? T.caughtUp : T.quiet),
+    h('p', { class: 'sub' }, unread ? T.nothingNew : T.nothingYet),
+    unread && h('button', { class: 'see', onclick: () => ((state.evFilter = 'all'), render()) }, T.seeRecent),
+  )
 }
 
 function tabs() {
