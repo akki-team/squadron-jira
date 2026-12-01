@@ -429,6 +429,7 @@ squadron.on((msg) => {
         break
       }
       state.project = msg.project
+      state.agent = msg.agent || ''
       state.accounts = msg.accounts
       state.sources = msg.sources
       state.launched = msg.launched || {}
@@ -838,7 +839,7 @@ function sendMenu(anchor, t) {
     'div',
     { class: 'amenu send', role: 'menu' },
     input,
-    h('button', { class: 'aitem', role: 'menuitem', 'data-name': T.newAgent.toLowerCase(), onclick: () => launch(t) }, spark(), h('span', { class: 'what' }, h('span', { class: 'aname' }, T.newAgent), h('small', {}, T.newAgentHint))),
+    state.agent && h('button', { class: 'aitem', role: 'menuitem', 'data-name': T.newAgent.toLowerCase(), onclick: () => launch(t) }, spark(), h('span', { class: 'what' }, h('span', { class: 'aname' }, T.newAgent), h('small', {}, T.newAgentHint))),
     state.peers === null
       ? h('p', { class: 'empty' }, T.loading)
       : peers.map((a) =>
@@ -1228,7 +1229,9 @@ function ticketView() {
             h(
               'span',
               { class: 'sbtn' },
-              h('button', { class: 'primary', disabled: !!state.busy, title: T.sendHereHint, onclick: () => act('insert') }, state.busy === `launch:${t.key}` ? h('span', { class: 'spin' }, '↻') : null, T.sendHere),
+              state.agent
+                ? h('button', { class: 'primary', disabled: !!state.busy, title: T.sendHereHint, onclick: () => act('insert') }, T.sendHere)
+                : h('button', { class: 'primary', disabled: !!state.busy, title: T.newAgentHint, onclick: () => launch(t) }, state.busy === `launch:${t.key}` ? h('span', { class: 'spin' }, '↻') : null, T.newAgent),
               h(
                 'button',
                 { class: 'primary caret', 'data-menu': `send:${t.account}:${t.key}`, 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': T.chooseAgent, title: T.chooseAgent, disabled: !!state.busy, onclick: (e) => openSend(e, t) },
