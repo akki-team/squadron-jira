@@ -184,7 +184,10 @@ fn check(account: &Account, opts: &Value, ov: &Overrides) -> Result<(Vec<Event>,
     }
     out.retain(|e| allowed(opts, ov, e));
     if last.is_none() {
-        for e in out.iter_mut().filter(|e| started.saturating_sub(e.at) > FRESH_MS) {
+        for e in out
+            .iter_mut()
+            .filter(|e| started.saturating_sub(e.at) > FRESH_MS)
+        {
             e.unread = false;
         }
     }
@@ -272,6 +275,12 @@ pub fn view() -> Value {
     json!(list)
 }
 
+fn waited(result: Result<(), String>) {
+    if let Err(e) = result {
+        host::log(&format!("set_waiting: {e}"));
+    }
+}
+
 pub fn publish() {
     let (opts, ov) = (options(), overrides());
     let list = saved();
@@ -282,7 +291,7 @@ pub fn publish() {
         .filter(|(_, f)| events::resolve(&opts, &ov, f.as_deref(), "overview"))
         .collect();
     if shown.is_empty() {
-        let _ = host::set_waiting(PAGE, 0, None, None);
+        waited(host::set_waiting(PAGE, 0, None, None));
         host::set_badge(
             PAGE,
             (!unread.is_empty())
@@ -294,7 +303,12 @@ pub fn publish() {
         let project = first.filter(|f| shown.iter().all(|(_, g)| g.as_deref() == Some(f.as_str())));
         let detail = events::tally(&shown.iter().map(|(e, _)| *e).collect::<Vec<_>>());
         host::set_badge(PAGE, None);
-        let _ = host::set_waiting(PAGE, shown.len() as u32, Some(&detail), project.as_deref());
+        waited(host::set_waiting(
+            PAGE,
+            shown.len() as u32,
+            Some(&detail),
+            project.as_deref(),
+        ));
     }
     let message = json!({ "type": "events", "to": "*", "events": view() }).to_string();
     host::panel_post(PAGE, &message);
