@@ -3,6 +3,7 @@
 ## 0.10.0 · 2026-12-01
 
 - From the Jira page of the Extensions menu, a ticket starts a new agent in its Squadron project, or goes to one of its open agents with ▾
+- With nothing to show, For you and the Jira page say so in the middle of the page, with a link from Unread to the last 14 days
 
 ## 0.9.0 · 2026-12-01
 

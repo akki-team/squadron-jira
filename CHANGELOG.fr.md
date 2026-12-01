@@ -3,6 +3,7 @@
 ## 0.10.0 · 2026-12-01
 
 - Depuis la page Jira du menu Extensions, un ticket lance un nouvel agent dans son projet Squadron, ou part vers l’un de ses agents ouverts avec ▾
+- Quand il n’y a rien à afficher, Pour vous et la page Jira le disent au milieu de la page, avec un lien de Non lus vers les 14 derniers jours
 
 ## 0.9.0 · 2026-12-01
 
