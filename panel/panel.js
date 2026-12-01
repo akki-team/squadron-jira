@@ -64,7 +64,7 @@ const T = fr
       noAgentMatch: 'Aucun agent ne correspond.',
       openOnly: 'Agents ouverts du projet, les archivés n’y sont pas.',
       fromTicket: 'lancé depuis ce ticket',
-      pageNoSend: 'Ouvrez ce ticket à côté d’un agent pour le lui envoyer.',
+      pageNoSend: 'Choisissez son projet Jira dans le panneau Jira d’un projet Squadron pour lancer un agent d’ici.',
       briefing: 'Haiku écrit la consigne…',
       description: 'Description',
       subtasks: 'Sous-tâches',
@@ -172,7 +172,7 @@ const T = fr
       noAgentMatch: 'No agent matches.',
       openOnly: 'Open agents of the project, archived ones are not listed.',
       fromTicket: 'from this ticket',
-      pageNoSend: 'Open this ticket next to an agent to send it there.',
+      pageNoSend: 'Choose its Jira project in the Jira panel of a Squadron project to start an agent from here.',
       briefing: 'Haiku is writing the instruction…',
       description: 'Description',
       subtasks: 'Subtasks',
@@ -802,7 +802,7 @@ function openSend(e, t) {
   state.menuFor = t
   state.peers = null
   state.agentQuery = ''
-  if (state.menu) send('peers')
+  if (state.menu) send('peers', { account: t.account, key: t.key })
   floating()
 }
 
@@ -1221,7 +1221,7 @@ function ticketView() {
       { class: 'body ticket' },
       h('div', { class: 'meta' }, h('span', { class: `kind ${tone(t.kind)}` }, (t.kind[0] || '?').toUpperCase()), t.kind, t.epic && h('span', { class: 'epic' }, t.epic.title)),
       h('h2', {}, t.title),
-      PAGE
+      PAGE && !t.folder
         ? h('p', { class: 'faint' }, T.pageNoSend)
         : h(
             'div',
@@ -1238,7 +1238,7 @@ function ticketView() {
                 chevron(),
               ),
             ),
-            h('button', { disabled: !!state.busy, title: T.briefHint, onclick: () => act('brief') }, state.busy === 'brief' ? h('span', { class: 'spin' }, '↻') : null, state.busy === 'brief' ? ' ' : null, T.brief),
+            !PAGE && h('button', { disabled: !!state.busy, title: T.briefHint, onclick: () => act('brief') }, state.busy === 'brief' ? h('span', { class: 'spin' }, '↻') : null, state.busy === 'brief' ? ' ' : null, T.brief),
           ),
       state.note && h('p', { class: 'note' }, state.note),
       state.error && h('p', { class: 'bad' }, state.error),

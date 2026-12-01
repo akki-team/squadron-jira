@@ -552,26 +552,27 @@ fn prepare(id: &str, chosen: &[String]) {
     host::update_new_agent(id, &update.to_string());
 }
 
-fn launch(agent: &Agent, account: &Account, key: &str, title: &str) -> Result<(), String> {
+fn launch(agent: Option<&str>, project: &str, dir: &str, account: &Account, key: &str, title: &str) -> Result<(), String> {
     if !jira::ticket_key(key) {
         return Err(format!("{key} is not a Jira key."));
     }
     let all: Vec<String> = jira::FIELDS.iter().map(|f| f.0.to_string()).collect();
-    let id = host::open_new_agent(
-        &agent.id,
-        &json!({
+    let draft = json!({
             "name": format!("{key} {title}").trim(),
             "link": { "key": key, "title": title, "url": format!("https://{}/browse/{key}", field(account, "site")) },
             "choices": choices(&all),
             "status": { "state": "running", "text": words("Haiku is preparing the instructions…", "Haiku prépare la consigne…") },
-        })
-        .to_string(),
-    );
+    })
+    .to_string();
+    let id = match agent {
+        Some(agent) => host::open_new_agent(agent, &draft),
+        None => host::open_new_agent_in(project, &draft)?,
+    };
     let saved = Draft {
         account: account.id.clone(),
         key: key.to_string(),
-        project: agent.project.clone(),
-        dir: agent.dir.clone(),
+        project: project.to_string(),
+        dir: dir.to_string(),
     };
     host::state_set(
         &format!("draft:{id}"),
@@ -649,11 +650,31 @@ fn page_answer(to: &str, kind: &str, message: &Value) -> Result<Value, String> {
             inbox::read(&ids, message["all"] == true, None);
             json!({ "type": "read" })
         }
-        "ticket" => json!({ "type": "ticket", "ticket": inbox::ticket_for(&text("account"), &text("key"))? }),
+        "ticket" => {
+            let mut found = serde_json::to_value(inbox::ticket_for(&text("account"), &text("key"))?).map_err(|e| e.to_string())?;
+            found["folder"] = json!(inbox::folder_of(&text("account"), &text("key")));
+            json!({ "type": "ticket", "ticket": found })
+        }
         "thumb" => json!({ "type": "thumb", "id": text("id"), "url": thumb(&account(&text("account"))?, &text("id"))? }),
         "open" => {
             open(&account(&text("account"))?, &text("id"), &text("name"))?;
             json!({ "type": "opened", "id": text("id") })
+        }
+        "peers" => {
+            let folder = inbox::folder_of(&text("account"), &text("key")).unwrap_or_default();
+            let list = host::agents()?;
+            json!({ "type": "peers", "agents": list.iter().filter(|a| a.agent.project == folder).map(|a| json!({ "id": a.agent.id, "name": a.agent.name, "status": a.status, "since": a.since })).collect::<Vec<_>>() })
+        }
+        "send" => {
+            host::show_agent(&text("agent"))?;
+            let found = inbox::ticket_for(&text("account"), &text("key"))?;
+            host::insert_prompt(&text("agent"), &jira::context(&found));
+            json!({ "type": "sent", "key": found.key })
+        }
+        "launch" => {
+            let folder = inbox::folder_of(&text("account"), &text("key")).ok_or("No Squadron project follows this Jira project.")?;
+            launch(None, &folder, &folder, &account(&text("account"))?, &text("key"), &text("title"))?;
+            json!({ "type": "launch", "key": text("key") })
         }
         _ => return Err(format!("Unknown request {kind}.")),
     })
@@ -763,7 +784,7 @@ fn answer(to: &str, kind: &str, agent: &Agent, message: &Value) -> Result<Value,
         }
         "agents" => json!({ "type": "agents", "launched": launched(&agent.project) }),
         "launch" => {
-            launch(agent, &account(&text("account"))?, &text("key"), &text("title"))?;
+            launch(Some(&agent.id), &agent.project, &agent.dir, &account(&text("account"))?, &text("key"), &text("title"))?;
             json!({ "type": "launch", "key": text("key") })
         }
         "sprint" => {
