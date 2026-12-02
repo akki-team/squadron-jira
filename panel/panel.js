@@ -5,6 +5,16 @@ const fr = (navigator.language || '').toLowerCase().startsWith('fr')
 const T = fr
   ? {
       loading: 'Chargement…',
+      loadingSprint: 'Chargement du sprint…',
+      loadingTicket: (k) => `Chargement de ${k}…`,
+      notLinked: (n) => `${n} n’est pas lié à Jira`,
+      notLinkedHint: 'Choisissez ses projets Jira pour voir leur sprint en cours ici et envoyer des tickets à cet agent.',
+      projectsTab: 'Projets',
+      projectsHint: 'Liez chaque projet Squadron à ses projets Jira : ses agents voient alors le sprint en cours et peuvent recevoir des tickets.',
+      notLinkedShort: 'Non lié',
+      link: 'Lier',
+      edit: 'Modifier',
+      noTabs: 'Aucun projet Squadron.',
       noAccount: 'Ajoutez un site Jira dans Réglages › Extensions › Jira : son adresse, votre e-mail et un jeton d’API.',
       setup: 'Projets Jira de ce projet',
       setupHint: 'Le panneau montre le sprint en cours des projets choisis. Les clés citées dans les commits et les branches viennent en premier.',
@@ -116,6 +126,16 @@ const T = fr
     }
   : {
       loading: 'Loading…',
+      loadingSprint: 'Loading the sprint…',
+      loadingTicket: (k) => `Loading ${k}…`,
+      notLinked: (n) => `${n} isn’t linked to Jira`,
+      notLinkedHint: 'Pick its Jira projects to see their open sprint here and send tickets to this agent.',
+      projectsTab: 'Projects',
+      projectsHint: 'Link each Squadron project to its Jira projects: its agents then see the open sprint and can receive tickets.',
+      notLinkedShort: 'Not linked',
+      link: 'Link',
+      edit: 'Edit',
+      noTabs: 'No Squadron project.',
       noAccount: 'Add a Jira site in Settings › Extensions › Jira: its address, your email and an API token.',
       setup: 'Jira projects of this project',
       setupHint: 'The panel shows the open sprint of the projects you choose. Keys found in commits and branches come first.',
@@ -262,6 +282,9 @@ const state = {
   evFilter: 'unread',
   peers: null,
   agentQuery: '',
+  pageTab: 'events',
+  links: null,
+  editing: null,
 }
 
 const send = (type, extra = {}) => squadron.send({ ...extra, type, to: me })
@@ -404,6 +427,10 @@ function openTicket(account, key) {
   scrollTo(0, 0)
 }
 
+function spinner(label, small) {
+  return h('div', { class: small ? 'loading small' : 'loading' }, h('span', { class: 'spinner' }), label && h('span', {}, label))
+}
+
 function openSetup() {
   state.view = 'setup'
   state.chosen = state.sources.map((s) => ({ ...s }))
@@ -432,6 +459,7 @@ squadron.on((msg) => {
       if (msg.page) {
         state.accounts = msg.accounts
         state.view = state.view === 'ticket' ? 'ticket' : 'inbox'
+        send('links')
         break
       }
       state.project = msg.project
@@ -445,7 +473,7 @@ squadron.on((msg) => {
       state.projects = {}
       restore(msg.filters)
       if (!msg.accounts.length) state.view = 'noAccount'
-      else if (!msg.sources.length) return openSetup()
+      else if (!msg.sources.length) state.view = 'welcome'
       else {
         state.view = 'sprint'
         return loadSprint()
@@ -495,11 +523,12 @@ squadron.on((msg) => {
       state.mentions = { ...state.mentions, ...msg.mentions }
       break
     case 'sources':
-      state.sources = msg.sources
-      state.source = ''
-      state.f = emptyFilters()
-      state.view = 'sprint'
-      return loadSprint()
+      return
+    case 'links':
+      state.links = msg.projects || []
+      state.editing = null
+      state.error = ''
+      break
     case 'error':
       if (msg.for === 'thumb') return
       if (msg.for === 'sprint') {
@@ -556,13 +585,16 @@ function eventRow(e) {
 
 function eventTools() {
   const n = unreadCount()
-  const seg = (value, ...label) => h('button', { 'aria-pressed': String(state.evFilter === value), onclick: () => ((state.evFilter = value), render()) }, ...label)
+  const events = state.pageTab === 'events'
+  const seg = (value, ...label) => h('button', { 'aria-pressed': String(events && state.evFilter === value), onclick: () => ((state.evFilter = value), (state.pageTab = 'events'), render()) }, ...label)
+  const loose = (state.links || []).filter((p) => !p.sources.length).length
   return h(
     'div',
     { class: 'tools' },
     h('span', { class: 'segments' }, seg('unread', T.unread, n > 0 && h('span', { class: 'ucount' }, n)), seg('all', T.recent)),
     h('span', { class: 'spacer' }),
-    n > 0 && h('button', { class: 'reset', onclick: () => (markRead(ownEvents()), render()) }, T.markAll),
+    events && n > 0 && h('button', { class: 'reset', onclick: () => (markRead(ownEvents()), render()) }, T.markAll),
+    PAGE && h('span', { class: 'segments' }, h('button', { 'aria-pressed': String(!events), onclick: () => ((state.pageTab = 'projects'), render()) }, T.projectsTab, loose > 0 && h('span', { class: 'ncount' }, loose))),
   )
 }
 
@@ -597,6 +629,7 @@ function forYouView() {
 }
 
 function inboxView() {
+  if (state.pageTab === 'projects') return [eventTools(), linksView()]
   const list = shownEvents()
   const groups = new Map()
   for (const e of list) {
@@ -622,6 +655,72 @@ function inboxView() {
 
 function bar(title, ...buttons) {
   return h('div', { class: 'bar' }, h('h2', {}, title), ...buttons)
+}
+
+function logo() {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.setAttribute('width', '22')
+  svg.setAttribute('height', '22')
+  svg.setAttribute('viewBox', '0 0 24 24')
+  svg.setAttribute('aria-hidden', 'true')
+  svg.setAttribute('class', 'logo')
+  svg.innerHTML =
+    '<path d="M11.571 11.513H0a5.218 5.218 0 0 0 5.232 5.215h2.13v2.057A5.215 5.215 0 0 0 12.575 24V12.518a1.005 1.005 0 0 0-1.005-1.005zm5.723-5.756H5.736a5.215 5.215 0 0 0 5.215 5.214h2.129v2.058a5.218 5.218 0 0 0 5.215 5.214V6.758a1.001 1.001 0 0 0-1.001-1.001zM23.013 0H11.455a5.215 5.215 0 0 0 5.215 5.215h2.129v2.057A5.215 5.215 0 0 0 24 12.483V1.005A1.001 1.001 0 0 0 23.013 0Z"/>'
+  return svg
+}
+
+function welcome() {
+  const name = state.project.replace(/\/+$/, '').split('/').pop()
+  return [
+    bar('Jira'),
+    h(
+      'div',
+      { class: 'body' },
+      h('div', { class: 'calm' }, h('span', { class: 'mark done' }, logo()), h('p', { class: 'big' }, T.notLinked(name)), h('p', { class: 'sub' }, T.notLinkedHint), h('button', { class: 'primary go', onclick: openSetup }, T.settings)),
+    ),
+  ]
+}
+
+function editLinks(p) {
+  state.editing = p.folder
+  state.chosen = p.sources.map((s) => ({ ...s }))
+  state.filter = ''
+  state.mentions = {}
+  state.error = ''
+  for (const a of state.accounts) send('projects', { account: a.id, folder: p.folder })
+  render()
+}
+
+function linkRow(p) {
+  const editing = state.editing === p.folder
+  const color = /^#[0-9a-f]{6}$/i.test(p.color || '') ? p.color : ''
+  const head = h(
+    'div',
+    { class: 'phead' },
+    h('span', { class: 'pdot', style: color && `background:${color}` }),
+    h('span', { class: 'pname' }, p.name),
+    p.sources.length ? h('span', { class: 'links' }, p.sources.map((s) => h('span', { class: 'jchip' }, h('b', {}, s.key), s.name))) : h('span', { class: 'unlinked' }, T.notLinkedShort),
+    !editing && h('button', { class: p.sources.length ? 'ghost' : '', onclick: () => editLinks(p) }, p.sources.length ? T.edit : T.link),
+  )
+  if (!editing) return h('div', { class: 'prow' }, head)
+  return h(
+    'div',
+    { class: 'prow' },
+    head,
+    h(
+      'div',
+      { class: 'inner' },
+      h('div', { class: 'tools' }, filterInput('.inner .tools input')),
+      pickers(),
+      h('div', { class: 'end' }, h('button', { class: 'ghost', onclick: () => ((state.editing = null), render()) }, T.cancel), h('button', { class: 'primary', onclick: () => send('sources', { folder: p.folder, sources: state.chosen }) }, T.save)),
+    ),
+  )
+}
+
+function linksView() {
+  if (!state.links) return h('div', { class: 'body' }, spinner())
+  const sorted = [...state.links].sort((a, b) => (a.sources.length > 0) - (b.sources.length > 0))
+  return h('div', { class: 'body' }, h('p', { class: 'note' }, T.projectsHint), state.error && h('p', { class: 'bad' }, state.error), sorted.length ? h('div', { class: 'plist' }, sorted.map(linkRow)) : h('p', { class: 'empty' }, T.noTabs))
 }
 
 function noAccount() {
@@ -693,7 +792,7 @@ function ticketRow(t) {
 
 function list() {
   const box = h('div', { class: 'body', id: 'list' })
-  if (state.loading && !state.sprint) return box.append(h('p', { class: 'empty' }, T.loading)), box
+  if (state.loading && !state.sprint) return box.append(spinner(T.loadingSprint)), box
   for (const e of state.sprint?.errors ?? []) box.append(h('p', { class: 'bad' }, e))
   if (state.error) box.append(h('p', { class: 'bad' }, state.error))
   const cards = deniedCards()
@@ -861,7 +960,7 @@ function sendMenu(anchor, t) {
     input,
     state.agent && h('button', { class: 'aitem', role: 'menuitem', 'data-name': T.newAgent.toLowerCase(), onclick: () => launch(t) }, spark(), h('span', { class: 'what' }, h('span', { class: 'aname' }, T.newAgent), h('small', {}, T.newAgentHint))),
     state.peers === null
-      ? h('p', { class: 'empty' }, T.loading)
+      ? spinner(null, true)
       : peers.map((a) =>
           h(
             'button',
@@ -1027,7 +1126,7 @@ function rail() {
 
 function columns() {
   const box = h('div', { class: 'columns', id: 'list' })
-  if (state.loading && !state.sprint) return box.append(h('p', { class: 'empty' }, T.loading)), box
+  if (state.loading && !state.sprint) return box.append(spinner(T.loadingSprint)), box
   const cards = deniedCards()
   if (cards.length) return (box.className = 'nothing'), box.append(...cards), box
   const shown = visible()
@@ -1156,7 +1255,7 @@ function thread(t) {
 function ticketView() {
   const t = state.ticket
   const back = h('button', { class: 'icon', title: T.back, 'aria-label': T.back, onclick: () => ((state.view = PAGE ? 'inbox' : 'sprint'), (state.error = ''), (state.note = ''), render()) }, '←')
-  if (t.loading || t.failed) return [h('div', { class: 'bar' }, back, h('h2', {}, t.key)), h('div', { class: 'body' }, state.error ? h('p', { class: 'bad' }, state.error) : h('p', { class: 'empty' }, T.loading))]
+  if (t.loading || t.failed) return [h('div', { class: 'bar' }, back, h('h2', {}, t.key)), h('div', { class: 'body' }, state.error ? h('p', { class: 'bad' }, state.error) : spinner(T.loadingTicket(t.key)))]
   const facts = [
     [T.status, h('span', { class: `status ${t.category}` }, t.status)],
     [T.assignee, t.assignee || T.unassigned],
@@ -1267,37 +1366,45 @@ function ticketView() {
   ]
 }
 
-function setupView() {
+function pickers() {
   const chosen = (account, key) => state.chosen.some((s) => s.account === account && s.key === key)
   const pick = (account, p) => {
     state.chosen = chosen(account, p.key) ? state.chosen.filter((s) => !(s.account === account && s.key === p.key)) : [...state.chosen, { account, key: p.key, name: p.name }]
     render()
   }
   const q = state.filter.trim().toLowerCase()
-  const box = h('div', { class: 'body', id: 'picks' }, h('p', { class: 'note' }, T.setupHint))
+  const out = []
   for (const a of state.accounts) {
-    box.append(h('h3', {}, a.site))
+    out.push(h('h3', { class: 'site' }, a.site))
     const found = state.projects[a.id]
     if (!found) {
-      box.append(h('p', { class: 'empty' }, T.loading))
+      out.push(spinner(null, true))
       continue
     }
-    if (!found.length) box.append(h('p', { class: 'empty' }, T.noProjects))
+    if (!found.length) out.push(h('p', { class: 'empty' }, T.noProjects))
     const score = (p) => (chosen(a.id, p.key) ? 1e9 : 0) + (state.mentions[p.key] ?? 0)
     const sorted = found.filter((p) => !q || `${p.key} ${p.name}`.toLowerCase().includes(q)).sort((x, y) => score(y) - score(x) || x.key.localeCompare(y.key))
-    for (const p of sorted.slice(0, 200))
-      box.append(
+    if (sorted.length)
+      out.push(
         h(
-          'label',
-          { class: 'pick' },
-          h('input', { type: 'checkbox', checked: chosen(a.id, p.key), onchange: () => pick(a.id, p) }),
-          h('span', { class: 'key' }, p.key),
-          h('span', { class: 'title' }, p.name),
-          state.mentions[p.key] ? h('small', {}, T.mentions(state.mentions[p.key])) : null,
+          'div',
+          { class: 'pickbox' },
+          sorted.slice(0, 200).map((p) =>
+            h(
+              'label',
+              { class: 'pickrow' },
+              h('span', { class: 'txt' }, h('span', { class: 'lbl' }, p.name), h('span', { class: 'help' }, h('span', { class: 'k' }, p.key), state.mentions[p.key] ? ` · ${T.mentions(state.mentions[p.key])}` : '')),
+              h('input', { type: 'checkbox', class: 'sw', role: 'switch', checked: chosen(a.id, p.key), onchange: () => pick(a.id, p) }),
+            ),
+          ),
         ),
       )
   }
-  const filter = h('input', {
+  return out
+}
+
+function filterInput(selector) {
+  return h('input', {
     placeholder: T.filter,
     value: state.filter,
     spellcheck: 'false',
@@ -1306,12 +1413,17 @@ function setupView() {
       const focus = document.activeElement === e.target
       render()
       if (focus) {
-        const input = document.querySelector('.tools input')
+        const input = document.querySelector(selector)
         input.focus()
         input.setSelectionRange(input.value.length, input.value.length)
       }
     },
   })
+}
+
+function setupView() {
+  const box = h('div', { class: 'body', id: 'picks' }, h('p', { class: 'note' }, T.setupHint), pickers())
+  const filter = filterInput('.tools input')
   return [
     bar(T.setup),
     h('div', { class: 'tools' }, filter),
@@ -1319,7 +1431,7 @@ function setupView() {
     h(
       'div',
       { class: 'foot' },
-      state.sources.length > 0 && h('button', { onclick: () => ((state.view = 'sprint'), render()) }, T.cancel),
+      h('button', { onclick: () => ((state.view = state.sources.length ? 'sprint' : 'welcome'), render()) }, T.cancel),
       h('button', { class: 'primary', disabled: !state.chosen.length, onclick: () => send('sources', { sources: state.chosen }) }, T.save),
     ),
   ]
@@ -1330,7 +1442,7 @@ function render() {
   const app = document.getElementById('app')
   const focused = document.activeElement
   const at = focused?.tagName === 'INPUT' && focused.type !== 'checkbox' ? [...app.querySelectorAll('input')].indexOf(focused) : -1
-  const views = { loading: () => [h('div', { class: 'body' }, h('p', { class: 'empty' }, T.loading))], noAccount, sprint: sprintView, ticket: ticketView, setup: setupView, inbox: inboxView }
+  const views = { loading: () => [h('div', { class: 'body' }, spinner())], welcome, noAccount, sprint: sprintView, ticket: ticketView, setup: setupView, inbox: inboxView }
   app.className = state.view === 'sprint' && state.tab === 'sprint' && state.layout === 'board' ? 'is-board' : ''
   app.replaceChildren(...views[state.view]().flat(Infinity).filter(Boolean))
   floating()

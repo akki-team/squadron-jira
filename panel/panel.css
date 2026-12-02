@@ -345,27 +345,6 @@ h3 small {
   font-weight: 600;
 }
 
-.pick {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 32px;
-  padding: 4px 8px;
-  border-radius: 4px;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.pick:hover {
-  background: var(--surface-1);
-}
-
-.pick small {
-  margin-left: auto;
-  color: var(--accent);
-  font-size: 11.5px;
-}
-
 .foot {
   position: sticky;
   bottom: 0;
@@ -1374,7 +1353,8 @@ input[type='checkbox']:checked::after {
   font-size: 11.5px;
 }
 
-.body:has(> .calm) {
+.body:has(> .calm),
+.body:has(> .loading) {
   display: flex;
   flex-direction: column;
 }
@@ -1442,4 +1422,252 @@ input[type='checkbox']:checked::after {
 
 .calm .see:hover {
   background: rgba(24, 104, 219, 0.18);
+}
+
+.calm .mark.done svg.logo {
+  fill: #fff;
+  stroke: none;
+}
+
+.calm .go {
+  margin-top: 10px;
+}
+
+.loading {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 48px 0;
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+.loading.small {
+  flex: none;
+  padding: 12px 0;
+}
+
+.spinner {
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  border: 2.5px solid rgba(24, 104, 219, 0.22);
+  border-top-color: #579dff;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+.loading.small .spinner {
+  width: 16px;
+  height: 16px;
+  border-width: 2px;
+}
+
+button.ghost {
+  background: none;
+  color: var(--text-muted);
+}
+
+button.ghost:hover {
+  background: var(--surface-2);
+  color: var(--text-strong);
+}
+
+h3.site {
+  margin: 16px 0 6px;
+  color: var(--text-dim);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.pickbox {
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.pickrow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 0 14px;
+  cursor: pointer;
+}
+
+.pickrow + .pickrow {
+  border-top: 1px solid var(--border);
+}
+
+.pickrow .txt {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pickrow .lbl {
+  color: var(--text-strong);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.pickrow .help {
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
+.pickrow .k {
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+
+input.sw {
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 32px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface-3);
+  cursor: pointer;
+}
+
+input.sw::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--text-dim);
+  transition: transform 0.15s;
+}
+
+input.sw:checked {
+  background: var(--accent);
+}
+
+input.sw:checked::before {
+  transform: translateX(14px);
+  background: var(--ink);
+}
+
+.ncount {
+  display: inline-grid;
+  place-items: center;
+  min-width: 16px;
+  height: 16px;
+  margin-left: 6px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  background: rgba(24, 104, 219, 0.25);
+  color: #9cc3ff;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.plist {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.prow {
+  border-radius: 6px;
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.phead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 8px 0 14px;
+}
+
+.pdot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--text-dim);
+}
+
+.phead .pname {
+  flex: none;
+  min-width: 150px;
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+.links {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.jchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 4px;
+  background: rgba(24, 104, 219, 0.14);
+  font-size: 12px;
+}
+
+.jchip b {
+  color: #579dff;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.unlinked {
+  flex: 1;
+  color: var(--text-dim);
+  font-size: 12.5px;
+}
+
+.prow .inner {
+  padding: 4px 14px 12px 33px;
+  border-top: 1px solid var(--border);
+}
+
+.inner .tools {
+  padding: 10px 0 0;
+  border: 0;
+}
+
+.inner .end {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+input.sw,
+input.sw:checked {
+  box-shadow: none;
+}
+
+input.sw:checked::after {
+  content: none;
 }
