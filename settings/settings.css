@@ -395,3 +395,11 @@ button.ghost:hover {
 .proj.loose .ph small {
   font-family: var(--sans);
 }
+
+.site.hid {
+  cursor: default;
+}
+
+.site.hid strong {
+  font-family: var(--sans);
+}

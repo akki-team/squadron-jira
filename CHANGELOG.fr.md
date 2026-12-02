@@ -1,5 +1,11 @@
 # Journal des modifications
 
+## 0.12.0 · 2026-12-02
+
+- Le menu ⋯ du panneau Jira, et l’écran d’accueil d’un projet non lié à Jira, masquent le bouton Jira pour ce seul projet
+- Réglages › Extensions › Jira liste les projets où Jira est masqué, chacun avec Afficher
+- Nécessite Squadron 0.75
+
 ## 0.11.0 · 2026-12-02
 
 - Un projet Squadron qui n’est pas lié à Jira ouvre le panneau Jira sur un écran d’accueil qui mène à ses projets Jira

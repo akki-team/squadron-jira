@@ -352,5 +352,6 @@ pub fn settings() -> Value {
             p
         }).collect::<Vec<_>>(),
         "sites": host::accounts().iter().map(|a| json!({ "id": a.id, "site": field(a, "site"), "on": !skip.contains(&a.id) })).collect::<Vec<_>>(),
+        "hidden": host::item_hidden_projects("sprint").unwrap_or_default(),
     })
 }

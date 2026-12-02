@@ -30,6 +30,10 @@ const T = fr
       noMatch: 'Aucun ticket ne correspond.',
       refresh: 'Recharger',
       settings: 'Choisir les projets Jira',
+      more: 'Plus',
+      hide: 'Masquer pour ce projet',
+      hideHint: 'Réaffichez-le dans Réglages › Extensions › Jira',
+      hideJira: 'Masquer Jira pour ce projet',
       back: 'Retour au sprint',
       list: 'Liste',
       board: 'Tableau',
@@ -151,6 +155,10 @@ const T = fr
       noMatch: 'No ticket matches.',
       refresh: 'Reload',
       settings: 'Choose the Jira projects',
+      more: 'More',
+      hide: 'Hide for this project',
+      hideHint: 'Show it again in Settings › Extensions › Jira',
+      hideJira: 'Hide Jira for this project',
       back: 'Back to the sprint',
       list: 'List',
       board: 'Board',
@@ -523,6 +531,7 @@ squadron.on((msg) => {
       state.mentions = { ...state.mentions, ...msg.mentions }
       break
     case 'sources':
+    case 'hidden':
       return
     case 'links':
       state.links = msg.projects || []
@@ -676,7 +685,7 @@ function welcome() {
     h(
       'div',
       { class: 'body' },
-      h('div', { class: 'calm' }, h('span', { class: 'mark done' }, logo()), h('p', { class: 'big' }, T.notLinked(name)), h('p', { class: 'sub' }, T.notLinkedHint), h('button', { class: 'primary go', onclick: openSetup }, T.settings)),
+      h('div', { class: 'calm' }, h('span', { class: 'mark done' }, logo()), h('p', { class: 'big' }, T.notLinked(name)), h('p', { class: 'sub' }, T.notLinkedHint), h('button', { class: 'primary go', onclick: openSetup }, T.settings), h('button', { class: 'see quiet', onclick: hide }, T.hideJira), state.error && h('p', { class: 'bad' }, state.error)),
     ),
   ]
 }
@@ -881,6 +890,7 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, hi))
 function floating() {
   document.querySelectorAll('[data-menu]').forEach((b) => b.setAttribute('aria-expanded', String(b.dataset.menu === state.menu)))
   const anchor = state.menu && [...document.querySelectorAll('[data-menu]')].find((b) => b.dataset.menu === state.menu)
+  if (anchor && state.menu === 'more') return moreMenu(anchor)
   const t = state.menuFor
   if (anchor && t && state.menu.startsWith('send:')) return sendMenu(anchor, t)
   if (!anchor || !t || !agentsOf(t.key).length) {
@@ -923,6 +933,31 @@ function openSend(e, t) {
   state.agentQuery = ''
   if (state.menu) send('peers', { account: t.account, key: t.key })
   floating()
+}
+
+function hide() {
+  state.menu = ''
+  state.error = ''
+  floating()
+  send('hide')
+}
+
+function openMore(e) {
+  e.stopPropagation()
+  state.menu = state.menu === 'more' ? '' : 'more'
+  floating()
+}
+
+function moreMenu(anchor) {
+  const menu = h(
+    'div',
+    { class: 'amenu', role: 'menu' },
+    h('button', { class: 'aitem', role: 'menuitem', onclick: () => ((state.menu = ''), floating(), openSetup()) }, T.settings),
+    h('div', { class: 'asep' }),
+    h('button', { class: 'aitem', role: 'menuitem', onclick: hide }, h('span', { class: 'what' }, T.hide, h('small', {}, T.hideHint))),
+  )
+  layer.replaceChildren(menu)
+  place(menu, anchor)
 }
 
 function place(menu, anchor) {
@@ -1178,7 +1213,7 @@ function sprintView() {
       tabs(),
       h('span', { class: 'segments', role: 'group', 'aria-label': T.view }, layout('list', T.list), layout('board', T.board)),
       h('button', { class: 'icon', title: T.refresh, 'aria-label': T.refresh, onclick: loadSprint }, h('span', { class: state.loading ? 'spin' : '' }, '↻')),
-      h('button', { class: 'icon', title: T.settings, 'aria-label': T.settings, onclick: openSetup }, '⚙'),
+      h('button', { class: 'icon', 'data-menu': 'more', 'aria-haspopup': 'menu', title: T.more, 'aria-label': T.more, onclick: openMore }, '⋯'),
     ),
     board
       ? h(
