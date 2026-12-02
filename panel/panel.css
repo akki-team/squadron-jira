@@ -1681,3 +1681,14 @@ input.sw:checked::after {
   background: var(--surface-2);
   color: var(--text);
 }
+
+.foot .hide {
+  margin-right: auto;
+  background: none;
+  color: var(--text-muted);
+}
+
+.foot .hide:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}

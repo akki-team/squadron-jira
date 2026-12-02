@@ -27,7 +27,7 @@ Squadron checks your Jira sites every 2 minutes for what concerns you: a ticket 
 - with **Show in the Overview**, the unread count gets a row at the top of the Overview and counts on its tab, and on the project's tab when they all belong to one project; without it, only the Extensions menu counts them;
 - a system notification tells you about mentions and assignments, one by one or grouped from three.
 
-A project that does not use Jira can drop the button: **Hide for this project** in the panel's **⋯** menu, or **Hide Jira for this project** on its welcome screen.
+A project that does not use Jira can drop the button: **Hide Jira for this project** at the bottom of the panel's Jira projects page (⚙), or on its welcome screen.
 
 In Settings › Extensions › Jira, the options choose what to follow, the Overview, the notification and how often to check. Under them, each linked Squadron project can override any option, each Jira site can be left out, and **Jira hidden in** lists the projects without the button, each with **Show**.
 
