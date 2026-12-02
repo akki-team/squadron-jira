@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.0 · 2026-12-02
+
+- Hide Jira for this project, at the bottom of the panel's Jira projects page (⚙) and on the welcome screen of a project not linked to Jira, removes the Jira button from that project only
+- Settings › Extensions › Jira lists the projects where Jira is hidden, each with Show
+- Needs Squadron 0.75
+
 ## 0.11.0 · 2026-12-02
 
 - A Squadron project not linked to Jira opens the Jira panel on a welcome screen that leads to its Jira projects

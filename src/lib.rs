@@ -736,6 +736,11 @@ fn settings_answer(message: &Value) -> Value {
                 return json!({ "type": "error", "for": "sources", "message": e });
             }
         }
+        "show" => {
+            if let Err(e) = host::set_project_item_hidden("sprint", &jira::text(&message["folder"]), false) {
+                return json!({ "type": "error", "for": "show", "message": e });
+            }
+        }
         "override" => inbox::set_override(&jira::text(&message["folder"]), &jira::text(&message["option"]), message["value"].as_bool()),
         "site" => {
             inbox::watch(&jira::text(&message["id"]), message["on"] != false);
@@ -866,6 +871,10 @@ fn answer(to: &str, kind: &str, agent: &Agent, message: &Value) -> Result<Value,
             json!({ "type": "projects", "account": text("account"), "projects": found, "mentions": mentions(&agent.dir) })
         }
         "sources" => json!({ "type": "sources", "sources": save_sources(&agent.project, &message["sources"])? }),
+        "hide" => {
+            host::set_project_item_hidden("sprint", &agent.project, true)?;
+            json!({ "type": "hidden" })
+        }
         _ => return Err(format!("Unknown request {kind}.")),
     })
     .map(|mut v| {

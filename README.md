@@ -27,7 +27,9 @@ Squadron checks your Jira sites every 2 minutes for what concerns you: a ticket 
 - with **Show in the Overview**, the unread count gets a row at the top of the Overview and counts on its tab, and on the project's tab when they all belong to one project; without it, only the Extensions menu counts them;
 - a system notification tells you about mentions and assignments, one by one or grouped from three.
 
-In Settings › Extensions › Jira, the options choose what to follow, the Overview, the notification and how often to check. Under them, each linked Squadron project can override any option, and each Jira site can be left out.
+A project that does not use Jira can drop the button: **Hide Jira for this project** at the bottom of the panel's Jira projects page (⚙), or on its welcome screen.
+
+In Settings › Extensions › Jira, the options choose what to follow, the Overview, the notification and how often to check. Under them, each linked Squadron project can override any option, each Jira site can be left out, and **Jira hidden in** lists the projects without the button, each with **Show**.
 
 Agents get four tools:
 
@@ -41,7 +43,7 @@ Agents get four tools:
 - `claude`, with any arguments: **Turn into an instruction** runs Claude Code on Haiku, with no tools;
 - `git`, with any arguments: reads the last commits and the branches to suggest Jira projects;
 - HTTPS requests to `api.media.atlassian.com`, where Jira sends attachments. The Jira sites you add need no permission;
-- `agents: read` and `agents: activity`: the open agents of the project for **Send to this agent ▾**, and the state, the branch and the archive of the agents launched from a ticket, for the **Agent ▾** menu;
+- `agents: read` and `agents: activity`: the open agents of the project for **Send to this agent ▾**, and the state, the branch and the archive of the agents launched from a ticket, for the **Agent ▾** menu, and hides or shows the Jira button of one project;
 - `agents: show`: brings the agent you pick in those menus on screen.
 
 The API token stays in the system keyring. Squadron adds it to the requests to its own site, and the extension never reads it.

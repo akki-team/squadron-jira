@@ -1,8 +1,8 @@
 {
   "id": "jira",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "api": 1,
-  "squadron": ">=0.74.0",
+  "squadron": ">=0.75.0",
   "name": { "en": "Jira", "fr": "Jira" },
   "description": {
     "en": "The open sprint of your Jira projects next to your agents, and what happens to you in Jira: read a ticket, send it to an agent or turn it into an instruction",

@@ -24,6 +24,9 @@ const T = fr
       mentions: (n) => `${n} mention${n > 1 ? 's' : ''}`,
       sitesHint: 'Squadron consulte ce qui vous arrive sur les sites activés.',
       noSite: 'Ajoutez un site Jira plus haut.',
+      hiddenIn: 'Jira masqué dans',
+      hiddenHint: 'Le bouton Jira n’apparaît plus dans la barre et le menu des agents ni dans la vue de ces projets.',
+      show: 'Afficher',
       labels: { assigned: 'Assigné à moi', comments: 'Commentaires', mentions: 'Mentions', status: 'Changements de statut', overview: 'Afficher dans la vue d’ensemble', notify: 'Notification système' },
     }
   : {
@@ -50,12 +53,15 @@ const T = fr
       mentions: (n) => `${n} mention${n > 1 ? 's' : ''}`,
       sitesHint: 'Squadron checks what happens to you on the sites switched on.',
       noSite: 'Add a Jira site above.',
+      hiddenIn: 'Jira hidden in',
+      hiddenHint: 'The Jira button is gone from the agent bar, agent menu and project view of these projects.',
+      show: 'Show',
       labels: { assigned: 'Assigned to me', comments: 'Comments', mentions: 'Mentions', status: 'Status changes', overview: 'Show in the Overview', notify: 'System notification' },
     }
 
 const IDS = ['assigned', 'comments', 'mentions', 'status', 'overview', 'notify']
 const DEFAULTS = { assigned: true, comments: true, mentions: true, status: false, overview: true, notify: true }
-const state = { projects: [], sites: [], options: {}, open: new Set(), loaded: false, editing: null, chosen: [], filter: '', jira: {}, mentions: {}, error: '' }
+const state = { projects: [], sites: [], options: {}, open: new Set(), loaded: false, editing: null, chosen: [], filter: '', jira: {}, mentions: {}, error: '', hidden: [], showError: '' }
 
 function h(tag, props = {}, ...children) {
   const el = document.createElement(tag)
@@ -181,20 +187,31 @@ function project(p) {
   )
 }
 
+function hiddenRow(folder) {
+  const p = state.projects.find((x) => x.folder === folder)
+  const color = /^#[0-9a-f]{6}$/i.test(p?.color || '') ? p.color : ''
+  return h('div', { class: 'site hid' }, h('strong', {}, h('span', { class: 'dot', style: color ? `background:${color}` : null }), p?.name || folder.replace(/\/+$/, '').split('/').pop()), h('button', { onclick: () => squadron.send({ type: 'show', folder }) }, T.show))
+}
+
 function render() {
   if (!state.loaded) return
   document.getElementById('app').replaceChildren(
-    h('div', { class: 'box' }, state.projects.length ? [...state.projects].sort((a, b) => (a.sources.length > 0) - (b.sources.length > 0)).map(project) : h('p', { class: 'empty' }, T.noProject)),
-    h('p', { class: 'hint' }, T.projectsHint),
-    h('h4', {}, T.sites),
-    h(
-      'div',
-      { class: 'box' },
-      state.sites.length
-        ? state.sites.map((s) => h('label', { class: 'site' }, h('strong', {}, s.site), h('input', { type: 'checkbox', class: 'sw', role: 'switch', checked: s.on, onchange: (e) => ((s.on = e.target.checked), squadron.send({ type: 'site', id: s.id, on: s.on })) })))
-        : h('p', { class: 'empty' }, T.noSite),
-    ),
-    h('p', { class: 'hint' }, T.sitesHint),
+    ...[
+      h('div', { class: 'box' }, state.projects.length ? [...state.projects].sort((a, b) => (a.sources.length > 0) - (b.sources.length > 0)).map(project) : h('p', { class: 'empty' }, T.noProject)),
+      h('p', { class: 'hint' }, T.projectsHint),
+      state.hidden.length > 0 && [h('h4', {}, T.hiddenIn), h('div', { class: 'box' }, state.hidden.map(hiddenRow)), state.showError && h('p', { class: 'bad' }, state.showError), h('p', { class: 'hint' }, T.hiddenHint)],
+      h('h4', {}, T.sites),
+      h(
+        'div',
+        { class: 'box' },
+        state.sites.length
+          ? state.sites.map((s) => h('label', { class: 'site' }, h('strong', {}, s.site), h('input', { type: 'checkbox', class: 'sw', role: 'switch', checked: s.on, onchange: (e) => ((s.on = e.target.checked), squadron.send({ type: 'site', id: s.id, on: s.on })) })))
+          : h('p', { class: 'empty' }, T.noSite),
+      ),
+      h('p', { class: 'hint' }, T.sitesHint),
+    ]
+      .flat()
+      .filter(Boolean),
   )
 }
 
@@ -202,6 +219,10 @@ squadron.on((msg) => {
   if (msg?.type === 'projects') {
     state.jira[msg.account] = msg.projects
     state.mentions = { ...state.mentions, ...msg.mentions }
+    return render()
+  }
+  if (msg?.type === 'error' && msg.for === 'show') {
+    state.showError = msg.message
     return render()
   }
   if (msg?.type === 'error') {
@@ -213,6 +234,8 @@ squadron.on((msg) => {
   state.editing = null
   state.projects = msg.projects.map((p) => ({ ...p, overrides: { ...p.overrides } }))
   state.sites = msg.sites
+  state.hidden = msg.hidden || []
+  state.showError = ''
   state.loaded = true
   render()
 })
