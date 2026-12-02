@@ -242,7 +242,7 @@ fn notify(fresh: &[Event], opts: &Value, ov: &Overrides) {
     }
 }
 
-fn name_of(folder: &str) -> String {
+pub fn name_of(folder: &str) -> String {
     folder
         .trim_end_matches('/')
         .rsplit('/')
@@ -346,15 +346,11 @@ pub fn settings() -> Value {
     let skip = off();
     json!({
         "type": "settings",
-        "projects": linked().iter().map(|f| json!({
-            "folder": f,
-            "name": name_of(f),
-            "keys": sources(f).iter().map(|s| {
-                let site = account(&s.account).map(|a| field(&a, "site")).unwrap_or_default();
-                json!({ "key": s.key, "site": site })
-            }).collect::<Vec<_>>(),
-            "overrides": ov.get(f).cloned().unwrap_or_default(),
-        })).collect::<Vec<_>>(),
+        "projects": crate::links().into_iter().map(|mut p| {
+            let f = crate::jira::text(&p["folder"]);
+            p["overrides"] = json!(ov.get(&f).cloned().unwrap_or_default());
+            p
+        }).collect::<Vec<_>>(),
         "sites": host::accounts().iter().map(|a| json!({ "id": a.id, "site": field(a, "site"), "on": !skip.contains(&a.id) })).collect::<Vec<_>>(),
     })
 }

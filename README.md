@@ -46,7 +46,7 @@ Agents get four tools:
 
 The API token stays in the system keyring. Squadron adds it to the requests to its own site, and the extension never reads it.
 
-Needs Squadron 0.73.0 or later.
+Needs Squadron 0.74.0 or later.
 
 ## Build
 

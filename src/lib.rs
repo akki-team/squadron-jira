@@ -632,6 +632,41 @@ fn check(account: &Account) -> Result<String, String> {
     .to_string())
 }
 
+fn save_sources(folder: &str, list: &Value) -> Result<Vec<Source>, String> {
+    let list: Vec<Source> = serde_json::from_value(list.clone()).map_err(|e| e.to_string())?;
+    let list: Vec<Source> = list.into_iter().filter(|s| jira::project_key(&s.key)).collect();
+    let saved = serde_json::to_string(&list).map_err(|e| e.to_string())?;
+    host::state_set(&format!("sources:{folder}"), (!list.is_empty()).then_some(saved.as_str()));
+    inbox::link(folder, !list.is_empty());
+    inbox::publish();
+    post(json!({ "type": "changed", "to": "*" }));
+    host::panel_post(inbox::PAGE, &json!({ "type": "changed", "to": "*" }).to_string());
+    Ok(list)
+}
+
+fn jira_projects(account_id: &str, folder: &str) -> Result<Value, String> {
+    let found = projects(&account(account_id)?)?;
+    let mentions = if folder.is_empty() { BTreeMap::new() } else { mentions(folder) };
+    Ok(json!({ "type": "projects", "account": account_id, "projects": found, "mentions": mentions }))
+}
+
+fn links() -> Vec<Value> {
+    let mut list: Vec<Value> = host::project_tabs()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|t| json!({ "folder": t.dir, "name": t.name, "color": t.color }))
+        .collect();
+    for f in inbox::linked() {
+        if !list.iter().any(|p| p["folder"] == f.as_str()) {
+            list.push(json!({ "folder": f, "name": inbox::name_of(&f), "color": null }));
+        }
+    }
+    for p in &mut list {
+        p["sources"] = json!(sources(&jira::text(&p["folder"])));
+    }
+    list
+}
+
 fn post(message: Value) {
     host::panel_post("main", &message.to_string());
 }
@@ -671,6 +706,12 @@ fn page_answer(to: &str, kind: &str, message: &Value) -> Result<Value, String> {
             host::insert_prompt(&text("agent"), &jira::context(&found));
             json!({ "type": "sent", "key": found.key })
         }
+        "links" => json!({ "type": "links", "projects": links() }),
+        "projects" => jira_projects(&text("account"), &text("folder"))?,
+        "sources" => {
+            save_sources(&text("folder"), &message["sources"])?;
+            json!({ "type": "links", "projects": links() })
+        }
         "launch" => {
             let folder = inbox::folder_of(&text("account"), &text("key")).ok_or("No Squadron project follows this Jira project.")?;
             launch(None, &folder, &folder, &account(&text("account"))?, &text("key"), &text("title"))?;
@@ -686,6 +727,15 @@ fn page_answer(to: &str, kind: &str, message: &Value) -> Result<Value, String> {
 
 fn settings_answer(message: &Value) -> Value {
     match message["type"].as_str().unwrap_or_default() {
+        "projects" => {
+            return jira_projects(&jira::text(&message["account"]), &jira::text(&message["folder"]))
+                .unwrap_or_else(|e| json!({ "type": "error", "for": "projects", "account": message["account"], "message": e }));
+        }
+        "sources" => {
+            if let Err(e) = save_sources(&jira::text(&message["folder"]), &message["sources"]) {
+                return json!({ "type": "error", "for": "sources", "message": e });
+            }
+        }
         "override" => inbox::set_override(&jira::text(&message["folder"]), &jira::text(&message["option"]), message["value"].as_bool()),
         "site" => {
             inbox::watch(&jira::text(&message["id"]), message["on"] != false);
@@ -815,15 +865,7 @@ fn answer(to: &str, kind: &str, agent: &Agent, message: &Value) -> Result<Value,
             let found = projects(&account(&text("account"))?)?;
             json!({ "type": "projects", "account": text("account"), "projects": found, "mentions": mentions(&agent.dir) })
         }
-        "sources" => {
-            let list: Vec<Source> = serde_json::from_value(message["sources"].clone()).map_err(|e| e.to_string())?;
-            let list: Vec<Source> = list.into_iter().filter(|s| jira::project_key(&s.key)).collect();
-            let saved = serde_json::to_string(&list).map_err(|e| e.to_string())?;
-            host::state_set(&format!("sources:{}", agent.project), (!list.is_empty()).then_some(saved.as_str()));
-            inbox::link(&agent.project, !list.is_empty());
-            inbox::publish();
-            json!({ "type": "sources", "sources": list })
-        }
+        "sources" => json!({ "type": "sources", "sources": save_sources(&agent.project, &message["sources"])? }),
         _ => return Err(format!("Unknown request {kind}.")),
     })
     .map(|mut v| {

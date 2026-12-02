@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.0 · 2026-12-02
+
+- A Squadron project not linked to Jira opens the Jira panel on a welcome screen that leads to its Jira projects
+- The Jira page has a Projects tab: every Squadron project with its Jira projects, linked or changed in place
+- Settings › Extensions › Jira lists every Squadron project too, with Link and Edit
+- Jira projects are picked with switches
+- A spinner and what is loading replace “Loading…”
+- Needs Squadron 0.74
+
 ## 0.10.0 · 2026-12-01
 
 - From the Jira page of the Extensions menu, a ticket starts a new agent in its Squadron project, or goes to one of its open agents with ▾

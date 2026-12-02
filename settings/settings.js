@@ -12,8 +12,16 @@ const T = fr
       general: (on) => `${on ? 'Activé' : 'Désactivé'} · général`,
       on: 'Activé',
       off: 'Désactivé',
-      noProject: 'Aucun projet Squadron n’est encore lié à Jira : ouvrez le panneau Jira à côté d’un agent et choisissez ses projets Jira.',
-      projectsHint: 'Les projets Squadron liés à Jira. Un projet Jira qu’aucun projet Squadron ne lie suit les options générales.',
+      noProject: 'Aucun projet Squadron.',
+      projectsHint: 'Liez chaque projet Squadron à ses projets Jira. Un projet Jira qu’aucun projet Squadron ne lie suit les options générales.',
+      link: 'Lier',
+      edit: 'Modifier',
+      notLinked: 'Non lié',
+      filter: 'Filtrer les projets Jira',
+      save: 'Enregistrer',
+      cancel: 'Annuler',
+      noJira: 'Aucun projet visible avec ce compte.',
+      mentions: (n) => `${n} mention${n > 1 ? 's' : ''}`,
       sitesHint: 'Squadron consulte ce qui vous arrive sur les sites activés.',
       noSite: 'Ajoutez un site Jira plus haut.',
       labels: { assigned: 'Assigné à moi', comments: 'Commentaires', mentions: 'Mentions', status: 'Changements de statut', overview: 'Afficher dans la vue d’ensemble', notify: 'Notification système' },
@@ -30,8 +38,16 @@ const T = fr
       general: (on) => `${on ? 'On' : 'Off'} · general`,
       on: 'On',
       off: 'Off',
-      noProject: 'No Squadron project is linked to Jira yet: open the Jira panel next to an agent and choose its Jira projects.',
-      projectsHint: 'Squadron projects linked to Jira. A Jira project that no Squadron project links follows the general options.',
+      noProject: 'No Squadron project.',
+      projectsHint: 'Link each Squadron project to its Jira projects. A Jira project that no Squadron project links follows the general options.',
+      link: 'Link',
+      edit: 'Edit',
+      notLinked: 'Not linked',
+      filter: 'Filter Jira projects',
+      save: 'Save',
+      cancel: 'Cancel',
+      noJira: 'No project visible with this account.',
+      mentions: (n) => `${n} mention${n > 1 ? 's' : ''}`,
       sitesHint: 'Squadron checks what happens to you on the sites switched on.',
       noSite: 'Add a Jira site above.',
       labels: { assigned: 'Assigned to me', comments: 'Comments', mentions: 'Mentions', status: 'Status changes', overview: 'Show in the Overview', notify: 'System notification' },
@@ -39,7 +55,7 @@ const T = fr
 
 const IDS = ['assigned', 'comments', 'mentions', 'status', 'overview', 'notify']
 const DEFAULTS = { assigned: true, comments: true, mentions: true, status: false, overview: true, notify: true }
-const state = { projects: [], sites: [], options: {}, open: new Set(), loaded: false }
+const state = { projects: [], sites: [], options: {}, open: new Set(), loaded: false, editing: null, chosen: [], filter: '', jira: {}, mentions: {}, error: '' }
 
 function h(tag, props = {}, ...children) {
   const el = document.createElement(tag)
@@ -47,7 +63,8 @@ function h(tag, props = {}, ...children) {
     if (v === undefined || v === null || v === false) continue
     if (k.startsWith('on')) el.addEventListener(k.slice(2), v)
     else if (k === 'class') el.className = v
-    else if (k === 'checked') el.checked = v
+    else if (k === 'checked' || k === 'value') el[k] = v
+    else if (k === 'style') el.style.cssText = v
     else el.setAttribute(k, v === true ? '' : v)
   }
   for (const c of children.flat(Infinity)) if (c !== null && c !== undefined && c !== false) el.append(c instanceof Node ? c : String(c))
@@ -75,28 +92,99 @@ function row(p, id) {
   )
 }
 
-function project(p) {
-  const n = Object.keys(p.overrides).length
-  const open = state.open.has(p.folder)
-  const toggle = () => (open ? state.open.delete(p.folder) : state.open.add(p.folder), render())
+function edit(p) {
+  state.editing = p.folder
+  state.chosen = p.sources.map((s) => ({ ...s }))
+  state.filter = ''
+  state.mentions = {}
+  state.error = ''
+  for (const a of state.sites) squadron.send({ type: 'projects', account: a.id, folder: p.folder })
+  render()
+}
+
+function picker(p) {
+  const chosen = (account, key) => state.chosen.some((s) => s.account === account && s.key === key)
+  const pick = (account, j) => {
+    state.chosen = chosen(account, j.key) ? state.chosen.filter((s) => !(s.account === account && s.key === j.key)) : [...state.chosen, { account, key: j.key, name: j.name }]
+    render()
+  }
+  const q = state.filter.trim().toLowerCase()
+  const filter = h('input', {
+    class: 'filter',
+    placeholder: T.filter,
+    value: state.filter,
+    spellcheck: 'false',
+    oninput: (e) => {
+      state.filter = e.target.value
+      render()
+      const input = document.querySelector('.inner .filter')
+      input.focus()
+      input.setSelectionRange(input.value.length, input.value.length)
+    },
+  })
   return h(
     'div',
-    { class: `proj${open ? ' open' : ''}` },
+    { class: 'inner' },
+    filter,
+    state.sites.map((a) => {
+      const found = state.jira[a.id]
+      const score = (j) => (chosen(a.id, j.key) ? 1e9 : 0) + (state.mentions[j.key] ?? 0)
+      const sorted = (found || []).filter((j) => !q || `${j.key} ${j.name}`.toLowerCase().includes(q)).sort((x, y) => score(y) - score(x) || x.key.localeCompare(y.key))
+      return [
+        h('h5', {}, a.site),
+        !found
+          ? h('div', { class: 'loading' }, h('span', { class: 'spinner' }))
+          : !found.length
+            ? h('p', { class: 'empty' }, T.noJira)
+            : sorted.length > 0 &&
+              h(
+                'div',
+                { class: 'opts' },
+                sorted.slice(0, 200).map((j) =>
+                  h(
+                    'label',
+                    { class: 'site' },
+                    h('span', { class: 'what' }, h('strong', {}, j.name), h('small', {}, h('code', {}, j.key), state.mentions[j.key] ? ` · ${T.mentions(state.mentions[j.key])}` : '')),
+                    h('input', { type: 'checkbox', class: 'sw', role: 'switch', checked: chosen(a.id, j.key), onchange: () => pick(a.id, j) }),
+                  ),
+                ),
+              ),
+      ]
+    }),
+    state.error && h('p', { class: 'bad' }, state.error),
+    h('div', { class: 'end' }, h('button', { onclick: () => ((state.editing = null), render()) }, T.cancel), h('button', { class: 'primary', onclick: () => squadron.send({ type: 'sources', folder: p.folder, sources: state.chosen }) }, T.save)),
+  )
+}
+
+function project(p) {
+  const n = Object.keys(p.overrides).length
+  const linked = p.sources.length > 0
+  const open = linked && state.open.has(p.folder)
+  const editing = state.editing === p.folder
+  const toggle = () => (open ? state.open.delete(p.folder) : state.open.add(p.folder), render())
+  const site = (id) => state.sites.find((s) => s.id === id)?.site || ''
+  const color = /^#[0-9a-f]{6}$/i.test(p.color || '') ? p.color : ''
+  const what = h('span', { class: 'what' }, h('strong', {}, h('span', { class: 'dot', style: color ? `background:${color}` : null }), p.name), h('small', {}, linked ? p.sources.map((s) => `${s.key} · ${site(s.account)}`).join('  ') : T.notLinked))
+  return h(
+    'div',
+    { class: `proj${open ? ' open' : ''}${linked ? '' : ' loose'}` },
     h(
-      'button',
-      { class: 'ph', 'aria-expanded': String(open), onclick: toggle },
-      h('span', { class: 'what' }, h('strong', {}, p.name), h('small', {}, p.keys.map((k) => `${k.key} · ${k.site}`).join('  '))),
-      h('span', { class: `state${n ? ' changed' : ''}` }, n ? T.changed(n) : T.same),
-      h('span', { class: 'chev' }, '›'),
+      'div',
+      { class: 'row' },
+      linked
+        ? h('button', { class: 'ph', 'aria-expanded': String(open), onclick: toggle }, what, h('span', { class: `state${n ? ' changed' : ''}` }, n ? T.changed(n) : T.same), h('span', { class: 'chev' }, '›'))
+        : h('div', { class: 'ph' }, what),
+      !editing && h('button', { class: linked ? 'ghost' : '', onclick: () => edit(p) }, linked ? T.edit : T.link),
     ),
-    h('div', { class: 'ov' }, h('div', { class: 'ovh' }, h('span', {}, T.event), h('span', {}, T.override), h('span', {}, T.value)), IDS.map((id) => row(p, id))),
+    editing && picker(p),
+    linked && h('div', { class: 'ov' }, h('div', { class: 'ovh' }, h('span', {}, T.event), h('span', {}, T.override), h('span', {}, T.value)), IDS.map((id) => row(p, id))),
   )
 }
 
 function render() {
   if (!state.loaded) return
   document.getElementById('app').replaceChildren(
-    h('div', { class: 'box' }, state.projects.length ? state.projects.map(project) : h('p', { class: 'empty' }, T.noProject)),
+    h('div', { class: 'box' }, state.projects.length ? [...state.projects].sort((a, b) => (a.sources.length > 0) - (b.sources.length > 0)).map(project) : h('p', { class: 'empty' }, T.noProject)),
     h('p', { class: 'hint' }, T.projectsHint),
     h('h4', {}, T.sites),
     h(
@@ -111,7 +199,18 @@ function render() {
 }
 
 squadron.on((msg) => {
+  if (msg?.type === 'projects') {
+    state.jira[msg.account] = msg.projects
+    state.mentions = { ...state.mentions, ...msg.mentions }
+    return render()
+  }
+  if (msg?.type === 'error') {
+    if (msg.for === 'projects') state.jira[msg.account] = []
+    state.error = msg.message
+    return render()
+  }
   if (msg?.type !== 'settings') return
+  state.editing = null
   state.projects = msg.projects.map((p) => ({ ...p, overrides: { ...p.overrides } }))
   state.sites = msg.sites
   state.loaded = true

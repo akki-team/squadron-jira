@@ -1,5 +1,14 @@
 # Journal des modifications
 
+## 0.11.0 · 2026-12-02
+
+- Un projet Squadron qui n’est pas lié à Jira ouvre le panneau Jira sur un écran d’accueil qui mène à ses projets Jira
+- La page Jira a un onglet Projets : chaque projet Squadron avec ses projets Jira, à lier ou modifier sur place
+- Réglages › Extensions › Jira liste aussi chaque projet Squadron, avec Lier et Modifier
+- Les projets Jira se choisissent avec des interrupteurs
+- Un indicateur de chargement et ce qui charge remplacent « Chargement… »
+- Nécessite Squadron 0.74
+
 ## 0.10.0 · 2026-12-01
 
 - Depuis la page Jira du menu Extensions, un ticket lance un nouvel agent dans son projet Squadron, ou part vers l’un de ses agents ouverts avec ▾
