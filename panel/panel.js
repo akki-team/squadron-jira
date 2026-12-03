@@ -1263,6 +1263,7 @@ function sprintView() {
   const sources = state.sources.length > 1 ? state.sources.map((s) => chip(s.key, state.source === `${s.account}:${s.key}`, () => ((state.source = state.source === `${s.account}:${s.key}` ? '' : `${s.account}:${s.key}`), render()))) : []
   const count = () => {
     const total = scope().length
+    if (state.loading && !state.sprint) return h('span', { class: 'tally', id: 'tally' })
     return h('span', { class: 'tally', id: 'tally' }, filtered() ? [`${T.shown(visible().length, total)} `, h('button', { class: 'reset', onclick: reset }, T.reset)] : T.count(total))
   }
   const layout = (value, label) => h('button', { 'aria-pressed': String(state.layout === value), onclick: () => ((state.layout = value), send('view', { view: value }), render()) }, label)
