@@ -572,10 +572,12 @@ input[type='checkbox']:checked::after {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 280px;
+  grid-template-rows: minmax(0, 1fr);
   justify-content: start;
   gap: 10px;
   padding: 0 16px 16px;
   overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .columns > section {
