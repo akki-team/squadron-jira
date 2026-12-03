@@ -356,18 +356,18 @@ function rank(g) {
   return 2000 + (RANK[g.category] ?? 1)
 }
 
-function columnsOf(list) {
-  const groups = []
+function columnsOf(list, board = false) {
+  const groups = board ? (state.sprint?.columns ?? []).map((status) => ({ status, category: '', tickets: [] })) : []
   for (const t of list) {
     const g = groups.find((g) => g.status === columnOf(t))
-    if (g) g.tickets.push(t)
+    if (g) g.tickets.push(t), (g.category ||= t.category)
     else groups.push({ status: columnOf(t), category: t.category, tickets: [t] })
   }
   return groups.sort((a, b) => rank(a) - rank(b))
 }
 
 function move(name, before) {
-  const names = columnsOf(state.sprint?.tickets ?? []).map((g) => g.status)
+  const names = columnsOf(state.sprint?.tickets ?? [], true).map((g) => g.status)
   const next = names.filter((n) => n !== name)
   const at = before === null ? next.length : next.indexOf(before)
   next.splice(at < 0 ? next.length : at, 0, name)
@@ -409,6 +409,58 @@ function drag(event, name) {
   addEventListener('pointermove', moveHandler)
   addEventListener('pointerup', up)
 }
+
+function dragCard(event, t) {
+  if (event.button !== 0 || t.moving) return
+  const li = event.currentTarget
+  const [x, y] = [event.clientX, event.clientY]
+  let ghost = null
+  let target = null
+  let offset = [0, 0]
+  const moveHandler = (e) => {
+    if (!ghost) {
+      if (Math.hypot(e.clientX - x, e.clientY - y) < 6) return
+      const r = li.getBoundingClientRect()
+      offset = [x - r.left, y - r.top]
+      ghost = li.cloneNode(true)
+      ghost.classList.add('ghost')
+      ghost.style.width = `${r.width}px`
+      document.body.append(ghost)
+      li.classList.add('dragging')
+    }
+    ghost.style.left = `${e.clientX - offset[0]}px`
+    ghost.style.top = `${e.clientY - offset[1]}px`
+    target?.classList.remove('drop-into')
+    target = document.elementFromPoint(e.clientX, e.clientY)?.closest('.columns > section')
+    const name = target?.getAttribute('aria-label')
+    if (name === columnOf(t) || !(state.sprint?.columns ?? []).includes(name)) target = null
+    target?.classList.add('drop-into')
+  }
+  const up = () => {
+    removeEventListener('pointermove', moveHandler)
+    removeEventListener('pointerup', up)
+    if (!ghost) return
+    ghost.remove()
+    li.classList.remove('dragging')
+    target?.classList.remove('drop-into')
+    const eat = (e) => e.stopPropagation()
+    addEventListener('click', eat, true)
+    setTimeout(() => removeEventListener('click', eat, true))
+    if (target) moveTicket(t, target.getAttribute('aria-label'))
+  }
+  addEventListener('pointermove', moveHandler)
+  addEventListener('pointerup', up)
+}
+
+function moveTicket(t, column) {
+  t.moving = { column: t.column, status: t.status, category: t.category }
+  t.column = column
+  state.error = ''
+  send('move', { account: t.account, key: t.key, column })
+  render()
+}
+
+const ticketOf = (msg) => state.sprint?.tickets.find((t) => t.account === msg.account && t.key === msg.key)
 
 function loadSprint() {
   state.loading = true
@@ -485,6 +537,11 @@ squadron.on((msg) => {
       state.sprint = msg
       state.loading = false
       break
+    case 'moved': {
+      const t = ticketOf(msg)
+      if (t) Object.assign(t, { column: msg.column, status: msg.status, category: msg.category, moving: null })
+      break
+    }
     case 'ticket':
       state.ticket = msg.ticket
       for (const f of msg.ticket.attachments) if (f.mime.startsWith('image/') && !state.thumbs[f.id]) send('thumb', { account: msg.ticket.account, id: f.id })
@@ -539,6 +596,10 @@ squadron.on((msg) => {
         state.sprint = { tickets: [], sprints: [], errors: [msg.message] }
       } else if (msg.for === 'ticket') state.ticket = { ...state.ticket, loading: false, failed: true }
       if (msg.for === 'projects') state.projects[msg.account || ''] = []
+      if (msg.for === 'move') {
+        const t = ticketOf(msg)
+        if (t?.moving) Object.assign(t, t.moving, { moving: null })
+      }
       state.busy = ''
       state.note = ''
       state.error = msg.for === 'sprint' ? '' : msg.message
@@ -1040,7 +1101,7 @@ addEventListener('resize', closeMenu)
 function card(t) {
   return h(
     'li',
-    { class: 'card' },
+    { class: `card${t.moving ? ' moving' : ''}`, 'aria-busy': t.moving ? 'true' : null, onpointerdown: (e) => dragCard(e, t) },
     h(
       'button',
       { class: 'open', title: t.title, onclick: () => openTicket(t.account, t.key) },
@@ -1092,7 +1153,7 @@ function rail() {
     section(T.show, check(f.mine, (e) => ((f.mine = e.target.checked), render()), T.mineOnly, h('small', {}, tally((t) => t.mine)))),
     section(
       T.columns,
-      columnsOf(list).map((c) => check(!f.hidden.status.includes(c.status), () => ((f.hidden.status = toggle(f.hidden.status, c.status)), render()), h('span', { class: `status ${c.category}` }, c.status), h('small', {}, c.tickets.length))),
+      columnsOf(list, true).map((c) => check(!f.hidden.status.includes(c.status), () => ((f.hidden.status = toggle(f.hidden.status, c.status)), render()), h('span', { class: `status ${c.category}` }, c.status), h('small', {}, c.tickets.length))),
     ),
     people.length > 0 &&
       section(
@@ -1143,7 +1204,7 @@ function columns() {
     box.append(h('p', { class: 'empty' }, state.sprint?.tickets.length ? T.noMatch : T.noSprint), filtered() ? h('button', { onclick: reset }, T.reset) : '')
     return box
   }
-  for (const c of columnsOf(shown))
+  for (const c of columnsOf(shown, true).filter((c) => !state.f.hidden.status.includes(c.status)))
     box.append(
       h(
         'section',

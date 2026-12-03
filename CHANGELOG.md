@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.0 · 2026-12-03
+
+- On the board, drag a ticket to another column to move it in Jira
+- The board shows every column of the Jira board, empty ones included
+- Columns keep Jira's order when a project follows several Jira boards whose column names differ only by case or accents
+
 ## 0.12.0 · 2026-12-02
 
 - Hide Jira for this project, at the bottom of the panel's Jira projects page (⚙) and on the welcome screen of a project not linked to Jira, removes the Jira button from that project only

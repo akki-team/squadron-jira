@@ -1,5 +1,11 @@
 # Journal des modifications
 
+## 0.13.0 · 2026-12-03
+
+- Sur le tableau, glissez un ticket vers une autre colonne pour le déplacer dans Jira
+- Le tableau affiche toutes les colonnes du tableau Jira, vides comprises
+- Les colonnes gardent l’ordre de Jira quand un projet suit plusieurs tableaux Jira dont les noms de colonnes ne diffèrent que par la casse ou les accents
+
 ## 0.12.0 · 2026-12-02
 
 - Masquer Jira pour ce projet, en bas de la page des projets Jira du panneau (⚙) et sur l’écran d’accueil d’un projet non lié à Jira, retire le bouton Jira de ce seul projet
