@@ -1098,8 +1098,9 @@ addEventListener('click', (e) => {
 addEventListener('scroll', (e) => e.target.closest?.('#layer') || closeMenu(), true)
 addEventListener('resize', closeMenu)
 
+const bone = (width) => h('span', { class: 'bone', style: width ? `width:${width}%` : null })
+
 function skeleton(box, board) {
-  const bone = (width) => h('span', { class: 'bone', style: `width:${width}%` })
   box.setAttribute('aria-busy', 'true')
   box.setAttribute('aria-label', T.loadingSprint)
   if (!board) {
@@ -1152,6 +1153,12 @@ function rail() {
   const listed = (n) => !f.people.length || f.people.includes(n)
   const check = (checked, onchange, ...label) => h('label', { class: 'opt' }, h('input', { type: 'checkbox', checked, onchange }), ...label)
   const section = (title, ...items) => h('section', {}, h('h3', {}, title), ...items)
+  if (state.loading && !state.sprint)
+    return h(
+      'aside',
+      { class: 'rail', 'aria-label': T.filters, 'aria-busy': 'true' },
+      [2, 5, 4].map((n) => h('section', {}, h('h3', {}, bone(40)), Array.from({ length: n }, (_, i) => h('div', { class: 'opt' }, bone(0), bone(45 + ((i * 19) % 35)))))),
+    )
   return h(
     'aside',
     { class: 'rail', 'aria-label': T.filters },

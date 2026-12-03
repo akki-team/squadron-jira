@@ -5,7 +5,7 @@
 - Sur le tableau, glissez un ticket vers une autre colonne pour le déplacer dans Jira
 - Le tableau affiche toutes les colonnes du tableau Jira, vides comprises
 - Les colonnes gardent l’ordre de Jira quand un projet suit plusieurs tableaux Jira dont les noms de colonnes ne diffèrent que par la casse ou les accents
-- Pendant le chargement du sprint, le tableau et la liste montrent la forme de leurs tickets au lieu d’un indicateur de chargement
+- Pendant le chargement du sprint, le tableau, la liste et les filtres montrent la forme de leurs tickets au lieu d’un indicateur de chargement
 
 ## 0.12.0 · 2026-12-02
 

@@ -645,6 +645,16 @@ input[type='checkbox']:checked::after {
   flex: none;
 }
 
+.opt .bone:first-child {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.rail h3 .bone {
+  margin-bottom: 4px;
+}
+
 .skeleton h4 {
   cursor: default;
   padding-block: 14px 12px;
