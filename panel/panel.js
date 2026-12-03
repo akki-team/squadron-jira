@@ -856,7 +856,7 @@ function ticketRow(t) {
 
 function list() {
   const box = h('div', { class: 'body', id: 'list' })
-  if (state.loading && !state.sprint) return box.append(spinner(T.loadingSprint)), box
+  if (state.loading && !state.sprint) return skeleton(box, false), box
   for (const e of state.sprint?.errors ?? []) box.append(h('p', { class: 'bad' }, e))
   if (state.error) box.append(h('p', { class: 'bad' }, state.error))
   const cards = deniedCards()
@@ -1098,6 +1098,25 @@ addEventListener('click', (e) => {
 addEventListener('scroll', (e) => e.target.closest?.('#layer') || closeMenu(), true)
 addEventListener('resize', closeMenu)
 
+function skeleton(box, board) {
+  const bone = (width) => h('span', { class: 'bone', style: `width:${width}%` })
+  box.setAttribute('aria-busy', 'true')
+  box.setAttribute('aria-label', T.loadingSprint)
+  if (!board) {
+    for (const n of [4, 3]) box.append(h('h3', {}, bone(18)), ...Array.from({ length: n }, (_, i) => h('div', { class: 'row' }, bone(10), bone(50 + ((i * 17) % 30)))))
+    return
+  }
+  for (const n of [3, 5, 2, 4])
+    box.append(
+      h(
+        'section',
+        { class: 'skeleton' },
+        h('h4', {}, bone(35)),
+        h('ul', {}, Array.from({ length: n }, (_, i) => h('li', { class: 'card' }, bone(30), bone(90), bone(55 + ((i * 23) % 35))))),
+      ),
+    )
+}
+
 function card(t) {
   return h(
     'li',
@@ -1195,7 +1214,7 @@ function rail() {
 
 function columns() {
   const box = h('div', { class: 'columns', id: 'list' })
-  if (state.loading && !state.sprint) return box.append(spinner(T.loadingSprint)), box
+  if (state.loading && !state.sprint) return skeleton(box, true), box
   const cards = deniedCards()
   if (cards.length) return (box.className = 'nothing'), box.append(...cards), box
   const shown = visible()
