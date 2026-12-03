@@ -160,17 +160,50 @@ pub fn board_columns(config: &Value) -> Vec<(String, Vec<String>)> {
         .collect()
 }
 
+pub fn fold(name: &str) -> String {
+    name.to_lowercase()
+        .chars()
+        .map(|c| match c {
+            'à' | 'â' | 'ä' => 'a',
+            'é' | 'è' | 'ê' | 'ë' => 'e',
+            'î' | 'ï' => 'i',
+            'ô' | 'ö' => 'o',
+            'ù' | 'û' | 'ü' => 'u',
+            'ç' => 'c',
+            c => c,
+        })
+        .collect()
+}
+
 pub fn place(tickets: &mut [Summary], columns: &[(String, Vec<String>)], order: &mut Vec<String>) {
+    let mut at = 0;
+    let mut names = Vec::new();
     for (name, _) in columns {
-        if !order.contains(name) {
-            order.push(name.clone());
+        match order.iter().position(|o| fold(o) == fold(name)) {
+            Some(i) => {
+                at = i + 1;
+                names.push(order[i].clone());
+            }
+            None => {
+                order.insert(at, name.clone());
+                at += 1;
+                names.push(name.clone());
+            }
         }
     }
     for t in tickets.iter_mut() {
-        if let Some((name, _)) = columns.iter().find(|(_, ids)| ids.contains(&t.status_id)) {
-            t.column = name.clone();
+        if let Some(i) = columns.iter().position(|(_, ids)| ids.contains(&t.status_id)) {
+            t.column = names[i].clone();
         }
     }
+}
+
+pub fn transition_to(found: &Value, ids: &[String]) -> Option<(String, String, String)> {
+    found["transitions"].as_array()?.iter().find_map(|t| {
+        ids.contains(&text(&t["to"]["id"])).then(|| {
+            (text(&t["id"]), text(&t["to"]["name"]), text(&t["to"]["statusCategory"]["key"]))
+        })
+    })
 }
 
 pub fn sprint_field(fields: &Value) -> Option<String> {
@@ -1002,7 +1035,33 @@ mod tests {
         place(&mut tickets, &columns, &mut order);
         assert_eq!(tickets[0].column, "To qualify");
         assert_eq!(tickets[1].column, "In Progress");
-        assert_eq!(order, ["Doing", "To qualify"]);
+        assert_eq!(order, ["To qualify", "Doing"]);
+
+        let other = board_columns(&json!({ "columnConfig": { "columns": [
+            { "name": "Waiting", "statuses": [{ "id": "7" }] },
+            { "name": "TO QUALIFY", "statuses": [{ "id": "8" }] },
+            { "name": "Réview", "statuses": [{ "id": "9" }] },
+            { "name": "doing", "statuses": [{ "id": "3" }] }
+        ] } }));
+        let mut theirs = issue();
+        theirs["fields"]["status"]["id"] = json!("8");
+        let mut tickets = vec![summary(&theirs, "a1", "", None, &mut vec![])];
+        place(&mut tickets, &other, &mut order);
+        assert_eq!(tickets[0].column, "To qualify");
+        assert_eq!(order, ["Waiting", "To qualify", "Réview", "Doing"]);
+    }
+
+    #[test]
+    fn finds_the_transition_into_a_column() {
+        let found = json!({ "transitions": [
+            { "id": "11", "to": { "id": "1", "name": "To Do", "statusCategory": { "key": "new" } } },
+            { "id": "21", "to": { "id": "3", "name": "Doing", "statusCategory": { "key": "indeterminate" } } }
+        ] });
+        assert_eq!(
+            transition_to(&found, &["3".into(), "4".into()]),
+            Some(("21".into(), "Doing".into(), "indeterminate".into()))
+        );
+        assert_eq!(transition_to(&found, &["9".into()]), None);
     }
 
     #[test]

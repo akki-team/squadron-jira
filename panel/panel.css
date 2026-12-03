@@ -572,10 +572,12 @@ input[type='checkbox']:checked::after {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 280px;
+  grid-template-rows: minmax(0, 1fr);
   justify-content: start;
   gap: 10px;
   padding: 0 16px 16px;
   overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .columns > section {
@@ -629,6 +631,45 @@ input[type='checkbox']:checked::after {
   padding: 10px 12px;
   border-radius: 6px;
   background: var(--surface-2);
+}
+
+.bone {
+  display: block;
+  height: 10px;
+  border-radius: 4px;
+  background: var(--surface-3);
+  animation: pulse 1.2s ease-in-out infinite alternate;
+}
+
+.row .bone {
+  flex: none;
+}
+
+.opt .bone:first-child {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.rail h3 .bone {
+  margin-bottom: 4px;
+}
+
+.skeleton h4 {
+  cursor: default;
+  padding-block: 14px 12px;
+}
+
+@keyframes pulse {
+  to {
+    opacity: 0.4;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bone {
+    animation: none;
+  }
 }
 
 .card:hover {
@@ -898,6 +939,29 @@ input[type='checkbox']:checked::after {
 
 .columns > section.drop-after {
   box-shadow: 6px 0 0 -4px var(--text);
+}
+
+.columns .card {
+  user-select: none;
+  touch-action: none;
+}
+
+.card.dragging,
+.card.moving {
+  opacity: 0.5;
+}
+
+.card.ghost {
+  position: fixed;
+  z-index: 10;
+  margin: 0;
+  pointer-events: none;
+  list-style: none;
+  box-shadow: inset 0 0 0 1px var(--border-focus), 0 8px 24px rgb(0 0 0 / 0.35);
+}
+
+.columns > section.drop-into {
+  box-shadow: inset 0 0 0 1px var(--border-focus);
 }
 
 .agentbtn {

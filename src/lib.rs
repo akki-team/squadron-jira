@@ -56,6 +56,9 @@ fn call(account: &Account, method: &str, path: &str, body: Option<Value>) -> Res
     if !(200..300).contains(&answer.status) {
         return Err(jira::jira_error(answer.status, &answer.body));
     }
+    if answer.body.trim().is_empty() {
+        return Ok(Value::Null);
+    }
     serde_json::from_str(&answer.body).map_err(|e| e.to_string())
 }
 
@@ -848,6 +851,20 @@ fn answer(to: &str, kind: &str, agent: &Agent, message: &Value) -> Result<Value,
             found
         }
         "ticket" => json!({ "type": "ticket", "ticket": ticket(&account(&text("account"))?, &text("key"))? }),
+        "move" => {
+            let (a, key, column) = (account(&text("account"))?, text("key"), text("column"));
+            let project = key.rsplit_once('-').map(|(p, _)| p).unwrap_or_default();
+            let ids = board_of(&a, project)
+                .into_iter()
+                .find(|(name, _)| jira::fold(name) == jira::fold(&column))
+                .map(|(_, ids)| ids)
+                .ok_or(format!("{column} is not a column of the {project} board."))?;
+            let found = call(&a, "GET", &format!("/rest/api/3/issue/{key}/transitions"), None)?;
+            let (id, status, category) = jira::transition_to(&found, &ids)
+                .ok_or(format!("Jira does not let {key} move to {column}."))?;
+            call(&a, "POST", &format!("/rest/api/3/issue/{key}/transitions"), Some(json!({ "transition": { "id": id } })))?;
+            json!({ "type": "moved", "account": a.id, "key": key, "column": column, "status": status, "category": category })
+        }
         "thumb" => json!({ "type": "thumb", "id": text("id"), "url": thumb(&account(&text("account"))?, &text("id"))? }),
         "open" => {
             open(&account(&text("account"))?, &text("id"), &text("name"))?;
