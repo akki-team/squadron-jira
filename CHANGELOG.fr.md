@@ -1,5 +1,9 @@
 # Journal des modifications
 
+## 0.16.0 · 2026-12-04
+
+- La liste Pour vous se lit comme un fil par jour : la photo de la personne, des badges Assigné, Mentionné et Commentaire, la clé du ticket en bleu Jira et le commentaire dans une bulle, et les événements d’une même personne sur un même ticket à quelques minutes d’écart sont réunis
+
 ## 0.15.1 · 2026-12-04
 
 - La page Jira ouverte depuis Extensions rouvre aussi sur le ticket ou l’onglet que vous aviez quitté

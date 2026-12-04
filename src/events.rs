@@ -18,6 +18,10 @@ pub struct Event {
     pub text: String,
     pub at: u64,
     pub unread: bool,
+    #[serde(default)]
+    pub avatar: String,
+    #[serde(default)]
+    pub mentions: Vec<String>,
 }
 
 pub fn option_of(kind: &str) -> &'static str {
@@ -107,6 +111,8 @@ pub fn detect(
         text,
         at,
         unread: true,
+        avatar: crate::jira::avatar(who),
+        mentions: Vec::new(),
     };
     let mut out = Vec::new();
     for c in comments["comments"].as_array().into_iter().flatten() {
@@ -123,13 +129,15 @@ pub fn detect(
         } else {
             continue;
         };
-        out.push(ev(
+        let mut e = ev(
             format!("c{}", text(&c["id"])),
             kind,
             &c["author"],
             quote(&adf(&c["body"])),
             at,
-        ));
+        );
+        e.mentions = crate::jira::mentions(&c["body"]);
+        out.push(e);
     }
     let tag = format!("accountid:{me}");
     for h in changelog["values"]
@@ -265,7 +273,7 @@ mod tests {
     }
 
     fn comment(id: &str, author: &str, at: &str, body: Value) -> Value {
-        json!({ "id": id, "author": { "accountId": author, "displayName": author }, "created": at, "body": body })
+        json!({ "id": id, "author": { "accountId": author, "displayName": author, "avatarUrls": { "48x48": format!("https://a/{author}") } }, "created": at, "body": body })
     }
 
     fn para(content: Value) -> Value {
@@ -305,10 +313,12 @@ mod tests {
             ]
         );
         assert_eq!(found[0].text, "@Quentin check this");
+        assert_eq!(found[0].mentions, ["Quentin"]);
         assert_eq!(found[1].text, "Merged the fix");
         assert_eq!(quote("**Bold** and `code`"), "Bold and code");
         assert_eq!(found[3].text, "To Do → In Progress");
         assert_eq!(found[0].who, "lea");
+        assert_eq!(found[0].avatar, "https://a/lea");
     }
 
     #[test]
@@ -330,6 +340,8 @@ mod tests {
             text: String::new(),
             at,
             unread: true,
+            avatar: String::new(),
+            mentions: Vec::new(),
         }
     }
 

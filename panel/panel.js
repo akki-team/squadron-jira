@@ -67,8 +67,10 @@ const T = fr
       caughtUp: 'Vous êtes à jour',
       quiet: 'Deux semaines calmes',
       seeRecent: 'Voir les 14 derniers jours →',
-      did: { mention: 'vous a mentionné', comment: 'a commenté', assigned: 'vous l’a assigné', status: 'a changé le statut' },
-      otherProjects: 'Autres projets Jira',
+      lz: { assigned: 'Assigné', mention: 'Mentionné', comment: 'Commentaire', status: 'Statut' },
+      today: 'Aujourd’hui',
+      yesterday: 'Hier',
+      earlier: 'Plus tôt',
       sendHere: 'Envoyer à cet agent',
       sendHereHint: 'Le ticket va dans le message que vous écrivez à cet agent',
       chooseAgent: 'Un autre agent du projet, ou un nouveau',
@@ -199,8 +201,10 @@ const T = fr
       caughtUp: 'All caught up',
       quiet: 'Quiet fortnight',
       seeRecent: 'See the last 14 days →',
-      did: { mention: 'mentioned you', comment: 'commented', assigned: 'assigned it to you', status: 'changed the status' },
-      otherProjects: 'Other Jira projects',
+      lz: { assigned: 'Assigned', mention: 'Mentioned', comment: 'Commented', status: 'Status' },
+      today: 'Today',
+      yesterday: 'Yesterday',
+      earlier: 'Earlier',
       sendHere: 'Send to this agent',
       sendHereHint: 'The ticket goes into the message you are writing to this agent',
       chooseAgent: 'Another agent of the project, or a new one',
@@ -556,6 +560,7 @@ squadron.on((msg) => {
       return send('ready')
     case 'init':
       state.events = msg.events || []
+      loadAvatars(state.events)
       if (msg.page) {
         const first = state.view === 'loading'
         state.accounts = msg.accounts
@@ -642,6 +647,7 @@ squadron.on((msg) => {
       return
     case 'events':
       state.events = msg.events || []
+      loadAvatars(state.events)
       break
     case 'peers':
       state.peers = msg.agents || []
@@ -682,7 +688,16 @@ squadron.on((msg) => {
   render()
 })
 
-const GLYPH = { mention: '@', comment: '“', assigned: '→', status: '⇄' }
+const KINDS = ['assigned', 'mention', 'comment', 'status']
+
+function loadAvatars(list) {
+  for (const e of list) {
+    if (!e.avatar || e.avatar in state.avatars) continue
+    state.avatars[e.avatar] = ''
+    send('avatar', { src: e.avatar })
+  }
+}
+
 const ownEvents = () => (PAGE ? state.events : state.events.filter((e) => e.folder === state.project))
 const unreadCount = () => ownEvents().filter((e) => e.unread).length
 const shownEvents = () => ownEvents().filter((e) => state.evFilter !== 'unread' || e.unread || state.seen.has(e.id))
@@ -702,23 +717,72 @@ function openEvent(e) {
   openTicket(e.account, e.key)
 }
 
-function eventRow(e) {
+function grouped(list) {
+  const out = []
+  for (const e of list) {
+    const prev = out.at(-1)
+    if (prev && prev.who === e.who && prev.key === e.key && prev.account === e.account && prev.last - e.at < 600000) {
+      prev.list.push(e)
+      prev.unread ||= e.unread
+      prev.last = e.at
+    } else out.push({ ...e, list: [e], last: e.at })
+  }
+  return out
+}
+
+function dayOf(at) {
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 864e5)
+  return days <= 0 ? T.today : days === 1 ? T.yesterday : T.earlier
+}
+
+const site = (u) => {
+  try {
+    return `${new URL(u).hostname}/…`
+  } catch {
+    return u
+  }
+}
+
+function chips(said, names) {
+  const text = said.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)?/g, (_, label, url) => (label === url || label.startsWith('http') ? site(url) : label))
+  if (!names?.length) return text
+  const re = new RegExp(`(@(?:${[...names].sort((a, b) => b.length - a.length).map(escapeRe).join('|')}))`)
+  return text.split(re).map((part, i) => (i % 2 ? h('span', { class: 'at' }, part) : part))
+}
+
+function eventRow(g) {
   const stop = (fn) => (ev) => (ev.stopPropagation(), fn())
+  const kinds = KINDS.filter((k) => g.list.some((e) => e.kind === k))
+  const said = g.list.find((e) => e.kind !== 'status' && e.text)
+  const status = g.list.find((e) => e.kind === 'status')?.text
+  const src = state.avatars[g.avatar]
   return h(
     'div',
-    { class: `ev${e.unread ? ' unread' : ''}`, role: 'button', tabindex: '0', onclick: () => openEvent(e), onkeydown: (k) => k.key === 'Enter' && openEvent(e) },
+    { class: `ev${g.unread ? ' unread' : ''}`, role: 'button', tabindex: '0', onclick: () => openEvent(g), onkeydown: (k) => k.key === 'Enter' && openEvent(g) },
     h('span', { class: 'evdot' }),
-    h('span', { class: 'glyph', title: e.kind }, GLYPH[e.kind] || '·'),
+    h('span', { class: 'who md', title: g.who }, src ? h('img', { src, alt: '' }) : initials(g.who)),
     h(
       'div',
       { class: 'what' },
-      h('div', { class: 'who-line' }, h('b', {}, e.who), ` ${T.did[e.kind] || ''}`, e.kind === 'status' && e.text ? ` · ${e.text}` : ''),
-      h('div', { class: 'line' }, h('span', { class: 'key' }, e.key), h('span', { class: 'title' }, e.title)),
-      e.kind !== 'status' && e.text && h('div', { class: 'quote' }, `“${e.text}”`),
+      h('div', { class: 'l1' }, h('b', {}, g.who), kinds.map((k) => h('span', { class: `lz ${k}` }, T.lz[k])), status && h('span', { class: 'st' }, status)),
+      h('div', { class: 'l2' }, h('span', { class: 'jk' }, g.key), h('span', { class: 'title' }, g.title), PAGE && g.project && h('span', { class: 'pj' }, g.project)),
+      said && h('div', { class: 'bubble' }, h('div', { class: 'cl' }, chips(said.text, said.mentions))),
     ),
-    h('span', { class: 'when' }, ago(e.at)),
-    e.unread && h('span', { class: 'acts' }, h('button', { class: 'icon', title: T.markRead, 'aria-label': T.markRead, onclick: stop(() => (markRead([e]), render())) }, '✓')),
+    h('span', { class: 'when' }, ago(g.at)),
+    g.unread && h('span', { class: 'acts' }, h('button', { class: 'icon', title: T.markRead, 'aria-label': T.markRead, onclick: stop(() => (markRead(g.list), render())) }, '✓')),
   )
+}
+
+function timeline() {
+  const list = grouped(shownEvents())
+  if (!list.length) return eventsEmpty()
+  const days = new Map()
+  for (const g of list) {
+    const d = dayOf(g.at)
+    if (!days.has(d)) days.set(d, [])
+    days.get(d).push(g)
+  }
+  return [...days].map(([d, l]) => [h('h3', { class: 'day' }, d), l.map(eventRow)])
 }
 
 function eventTools() {
@@ -762,33 +826,12 @@ function tabs() {
 }
 
 function forYouView() {
-  const list = shownEvents()
-  return [h('div', { class: 'bar' }, tabs()), eventTools(), h('div', { class: 'body events' }, list.length ? list.map(eventRow) : eventsEmpty())]
+  return [h('div', { class: 'bar' }, tabs()), eventTools(), h('div', { class: 'body events' }, timeline())]
 }
 
 function inboxView() {
   if (state.pageTab === 'projects') return [eventTools(), linksView()]
-  const list = shownEvents()
-  const groups = new Map()
-  for (const e of list) {
-    const k = e.folder || ''
-    if (!groups.has(k)) groups.set(k, { name: e.project || T.otherProjects, list: [] })
-    groups.get(k).list.push(e)
-  }
-  const order = [...groups.entries()].sort(([a], [b]) => (a === '') - (b === ''))
-  return [
-    eventTools(),
-    h(
-      'div',
-      { class: 'body events' },
-      list.length
-        ? order.map(([k, g]) => {
-            const u = g.list.filter((e) => e.unread).length
-            return [h('h3', { class: 'pgroup' }, h('span', { class: k ? 'pname' : '' }, g.name), u > 0 && h('span', { class: 'ucount' }, u)), g.list.map(eventRow)]
-          })
-        : eventsEmpty(),
-    ),
-  ]
+  return [eventTools(), h('div', { class: 'body events' }, timeline())]
 }
 
 function bar(title, ...buttons) {
