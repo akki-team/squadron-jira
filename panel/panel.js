@@ -322,11 +322,17 @@ const snapshot = () => JSON.stringify({ source: state.source, f: state.f })
 let placed = ''
 
 function remember() {
-  if (PAGE || !state.project || !['sprint', 'ticket'].includes(state.view)) return
-  const now = JSON.stringify({ tab: state.tab, ticket: state.view === 'ticket' && state.ticket ? { account: state.ticket.account, key: state.ticket.key } : null })
+  if (!PAGE && !state.project) return
+  if (![PAGE ? 'inbox' : 'sprint', 'ticket'].includes(state.view)) return
+  const now = JSON.stringify({ tab: PAGE ? state.pageTab : state.tab, filter: state.evFilter, ticket: state.view === 'ticket' && state.ticket ? { account: state.ticket.account, key: state.ticket.key } : null })
   if (now === placed) return
   placed = now
   send('place', { place: JSON.parse(now) })
+}
+
+function reopen(p = {}) {
+  if (p.filter === 'all') state.evFilter = 'all'
+  if (p.ticket?.key && state.accounts.some((a) => a.id === p.ticket.account)) openTicket(p.ticket.account, p.ticket.key)
 }
 
 function keep() {
@@ -551,9 +557,14 @@ squadron.on((msg) => {
     case 'init':
       state.events = msg.events || []
       if (msg.page) {
+        const first = state.view === 'loading'
         state.accounts = msg.accounts
         state.view = state.view === 'ticket' ? 'ticket' : 'inbox'
         send('links')
+        if (first) {
+          if (msg.place?.tab === 'projects') state.pageTab = 'projects'
+          reopen(msg.place)
+        }
         break
       }
       state.project = msg.project
@@ -573,7 +584,7 @@ squadron.on((msg) => {
         state.view = 'sprint'
         state.tab = p.tab === 'foryou' ? 'foryou' : 'sprint'
         loadSprint()
-        if (p.ticket?.key && msg.accounts.some((a) => a.id === p.ticket.account)) openTicket(p.ticket.account, p.ticket.key)
+        reopen(p)
         return
       }
       break

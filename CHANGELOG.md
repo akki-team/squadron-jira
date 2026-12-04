@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.1 · 2026-12-04
+
+- The Jira page opened from Extensions also reopens on the ticket or tab you left
+
 ## 0.15.0 · 2026-12-04
 
 - Images pasted in comments and in the description show inline; click one to open it
