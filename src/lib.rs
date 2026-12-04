@@ -401,6 +401,24 @@ fn thumb(account: &Account, id: &str) -> Result<String, String> {
     if answer.status != 200 {
         return Err(format!("Jira answered {}.", answer.status));
     }
+    Ok(data_url(&answer))
+}
+
+const AVATAR_HOSTS: [&str; 2] = ["secure.gravatar.com", "avatar-management--avatars.us-west-2.prod.public.atl-paas.net"];
+
+fn avatar(url: &str) -> Result<String, String> {
+    let host = url.strip_prefix("https://").and_then(|r| r.split(['/', '?']).next()).unwrap_or_default();
+    if !AVATAR_HOSTS.contains(&host) {
+        return Err("Unknown avatar host.".into());
+    }
+    let answer = host::fetch_bytes(&Request { method: "GET".into(), url: url.into(), headers: vec![], body: None })?;
+    if answer.status != 200 {
+        return Err(format!("Avatar answered {}.", answer.status));
+    }
+    Ok(data_url(&answer))
+}
+
+fn data_url(answer: &host::BytesResponse) -> String {
     let mime = answer
         .headers
         .iter()
@@ -408,10 +426,10 @@ fn thumb(account: &Account, id: &str) -> Result<String, String> {
         .map(|(_, v)| v.split(';').next().unwrap_or_default().trim().to_string())
         .filter(|m| m.starts_with("image/"))
         .unwrap_or_else(|| "image/png".into());
-    Ok(format!(
+    format!(
         "data:{mime};base64,{}",
         base64::engine::general_purpose::STANDARD.encode(&answer.body)
-    ))
+    )
 }
 
 fn open(account: &Account, id: &str, name: &str) -> Result<(), String> {
@@ -694,6 +712,7 @@ fn page_answer(to: &str, kind: &str, message: &Value) -> Result<Value, String> {
             json!({ "type": "ticket", "ticket": found })
         }
         "thumb" => json!({ "type": "thumb", "id": text("id"), "url": thumb(&account(&text("account"))?, &text("id"))? }),
+        "avatar" => json!({ "type": "avatar", "src": text("src"), "url": avatar(&text("src"))? }),
         "open" => {
             open(&account(&text("account"))?, &text("id"), &text("name"))?;
             json!({ "type": "opened", "id": text("id") })
@@ -866,6 +885,7 @@ fn answer(to: &str, kind: &str, agent: &Agent, message: &Value) -> Result<Value,
             json!({ "type": "moved", "account": a.id, "key": key, "column": column, "status": status, "category": category })
         }
         "thumb" => json!({ "type": "thumb", "id": text("id"), "url": thumb(&account(&text("account"))?, &text("id"))? }),
+        "avatar" => json!({ "type": "avatar", "src": text("src"), "url": avatar(&text("src"))? }),
         "open" => {
             open(&account(&text("account"))?, &text("id"), &text("name"))?;
             json!({ "type": "opened", "id": text("id") })
