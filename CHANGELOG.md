@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.0 · 2026-12-04
+
+- Images pasted in comments and in the description show inline; click one to open it
+- Mentions of people show as tags, and Jira's *bold* and _italic_ are rendered
+- The Jira panel reopens on the page you left: the ticket you were reading or the For you tab
+
 ## 0.14.0 · 2026-12-04
 
 - Comments show as one card per thread with people's photos, long messages folded behind Show more

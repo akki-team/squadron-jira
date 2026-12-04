@@ -1,5 +1,11 @@
 # Journal des modifications
 
+## 0.15.0 · 2026-12-04
+
+- Les images collées dans les commentaires et la description s’affichent ; un clic l’ouvre
+- Les mentions de personnes s’affichent en étiquettes, et le *gras* et l’_italique_ de Jira sont interprétés
+- Le panneau Jira rouvre sur la page que vous aviez quittée : le ticket que vous lisiez ou l’onglet Pour vous
+
 ## 0.14.0 · 2026-12-04
 
 - Les commentaires s’affichent en une carte par fil avec la photo des personnes, les messages longs repliés derrière Afficher plus
