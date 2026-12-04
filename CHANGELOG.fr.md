@@ -1,5 +1,9 @@
 # Journal des modifications
 
+## 0.15.1 · 2026-12-04
+
+- La page Jira ouverte depuis Extensions rouvre aussi sur le ticket ou l’onglet que vous aviez quitté
+
 ## 0.15.0 · 2026-12-04
 
 - Les images collées dans les commentaires et la description s’affichent ; un clic l’ouvre

@@ -711,7 +711,15 @@ fn page_answer(to: &str, kind: &str, message: &Value) -> Result<Value, String> {
             "page": true,
             "accounts": host::accounts().iter().map(|a| json!({ "id": a.id, "site": field(a, "site") })).collect::<Vec<_>>(),
             "events": inbox::view(),
+            "place": host::state_get("place:page").and_then(|s| serde_json::from_str::<Value>(&s).ok()).unwrap_or(json!({})),
         }),
+        "place" => {
+            let place = &message["place"];
+            let saved = place.to_string();
+            let keep = place.is_object() && saved.len() < 1_000;
+            host::state_set("place:page", keep.then_some(saved.as_str()));
+            json!({ "type": "place" })
+        }
         "read" => {
             let ids: Vec<String> = message["ids"].as_array().into_iter().flatten().map(jira::text).collect();
             inbox::read(&ids, message["all"] == true, None);
