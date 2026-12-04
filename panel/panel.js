@@ -88,7 +88,17 @@ const T = fr
       searchComments: 'Chercher dans les commentaires',
       newest: 'Récents',
       oldest: 'Anciens',
-      threads: (shown, total) => `${shown} fil${shown > 1 ? 's' : ''} sur ${total}`,
+      hiddenThreads: (n) => `${n} fil${n > 1 ? 's' : ''} sans résultat masqué${n > 1 ? 's' : ''}.`,
+      noCommentMatch: 'Aucun commentaire ne correspond.',
+      prevMatch: 'Résultat précédent (Maj+Entrée)',
+      nextMatch: 'Résultat suivant (Entrée)',
+      showMore: 'Afficher plus',
+      showLess: 'Afficher moins',
+      replies: (n) => `${n} réponse${n > 1 ? 's' : ''}`,
+      moreReplies: (n) => `${n} autre${n > 1 ? 's' : ''} réponse${n > 1 ? 's' : ''}`,
+      fold: 'Replier',
+      moreFields: (n) => `${n} autre${n > 1 ? 's' : ''} champ${n > 1 ? 's' : ''}`,
+      fewerFields: 'Moins de champs',
       noComment: 'Aucun commentaire.',
       assignee: 'Assigné',
       reporter: 'Rapporteur',
@@ -210,7 +220,17 @@ const T = fr
       searchComments: 'Search the comments',
       newest: 'Newest',
       oldest: 'Oldest',
-      threads: (shown, total) => `${shown} of ${total} threads`,
+      hiddenThreads: (n) => `${n} thread${n > 1 ? 's' : ''} without a match hidden.`,
+      noCommentMatch: 'No comment matches.',
+      prevMatch: 'Previous match (Shift+Enter)',
+      nextMatch: 'Next match (Enter)',
+      showMore: 'Show more',
+      showLess: 'Show less',
+      replies: (n) => `${n} repl${n > 1 ? 'ies' : 'y'}`,
+      moreReplies: (n) => `${n} more repl${n > 1 ? 'ies' : 'y'}`,
+      fold: 'Fold',
+      moreFields: (n) => `${n} more field${n > 1 ? 's' : ''}`,
+      fewerFields: 'Fewer fields',
       noComment: 'No comment.',
       assignee: 'Assignee',
       reporter: 'Reporter',
@@ -269,6 +289,11 @@ const state = {
   f: emptyFilters(),
   ticket: null,
   commentQuery: '',
+  commentCur: 0,
+  openComments: new Set(),
+  openReplies: new Set(),
+  allFields: false,
+  avatars: {},
   newest: true,
   error: '',
   note: '',
@@ -473,6 +498,10 @@ function openTicket(account, key) {
   state.view = 'ticket'
   state.ticket = { account, key, loading: true }
   state.commentQuery = ''
+  state.commentCur = 0
+  state.openComments = new Set()
+  state.openReplies = new Set()
+  state.allFields = false
   state.error = ''
   state.note = ''
   state.busy = ''
@@ -545,9 +574,17 @@ squadron.on((msg) => {
     case 'ticket':
       state.ticket = msg.ticket
       for (const f of msg.ticket.attachments) if (f.mime.startsWith('image/') && !state.thumbs[f.id]) send('thumb', { account: msg.ticket.account, id: f.id })
+      for (const src of Object.values(msg.ticket.avatars || {}))
+        if (!(src in state.avatars)) {
+          state.avatars[src] = ''
+          send('avatar', { src })
+        }
       break
     case 'thumb':
       state.thumbs[msg.id] = msg.url
+      break
+    case 'avatar':
+      state.avatars[msg.src] = msg.url
       break
     case 'opened':
     case 'launch':
@@ -590,7 +627,7 @@ squadron.on((msg) => {
       state.error = ''
       break
     case 'error':
-      if (msg.for === 'thumb') return
+      if (msg.for === 'thumb' || msg.for === 'avatar') return
       if (msg.for === 'sprint') {
         state.loading = false
         state.sprint = { tickets: [], sprints: [], errors: [msg.message] }
@@ -1309,8 +1346,28 @@ function sprintView() {
   ]
 }
 
-function keyLink(account, l, relation = '') {
-  return h('button', { class: 'row', onclick: () => openTicket(account, l.key) }, relation && h('span', { class: 'relation' }, relation), h('span', { class: 'key' }, l.key), h('span', { class: 'title' }, l.title), l.status && h('span', { class: 'status' }, l.status))
+function linkCard(account, l, relation = '') {
+  return h(
+    'button',
+    { class: 'lcard', title: l.title, onclick: () => openTicket(account, l.key) },
+    h('span', { class: 'lcard-top' }, relation && h('span', {}, relation), h('span', { class: 'key' }, l.key), l.status && h('span', { class: 'status' }, l.status)),
+    h('span', { class: 'lcard-title' }, l.title),
+  )
+}
+
+const foldEach = (s) =>
+  s
+    .split('')
+    .map((ch) => ch.normalize('NFD')[0].toLowerCase()[0])
+    .join('')
+const parseAt = (s) => Date.parse((s || '').replace(/([+-]\d\d)(\d\d)$/, '$1:$2'))
+const stamp = (s) => new Date(parseAt(s)).toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' })
+const when = (s) => (Date.now() - parseAt(s) < 30 * 86400000 ? ago(parseAt(s)) : new Date(parseAt(s)).toLocaleDateString(lang, { day: 'numeric', month: 'short', year: 'numeric' }))
+const dateish = (v) => (/^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(v) && !isNaN(parseAt(v)) ? stamp(v) : v)
+
+function face(t, name, small) {
+  const src = state.avatars[t.avatars?.[name]]
+  return h('span', { class: `who${small ? ' sm' : ''}`, title: name }, src ? h('img', { src, alt: '' }) : initials(name))
 }
 
 function inline(line) {
@@ -1329,43 +1386,131 @@ function rich(text) {
   )
 }
 
-function comment(t, c) {
-  return h(
-    'div',
-    { class: 'comment' },
-    h('header', {}, h('strong', {}, c.author || '?'), ` · ${(c.created || '').slice(0, 10)}`),
-    rich(c.body),
-    ...t.comments.filter((r) => r.parent === c.id).map((r) => comment(t, r)),
-  )
+function mark(root, q) {
+  const fq = foldEach(q)
+  if (!fq) return
+  for (const zone of root.querySelectorAll('.rich, .by')) {
+    const walker = document.createTreeWalker(zone, NodeFilter.SHOW_TEXT)
+    const nodes = []
+    while (walker.nextNode()) nodes.push(walker.currentNode)
+    for (const node of nodes) {
+      const text = node.data
+      const f = foldEach(text)
+      let i = f.indexOf(fq)
+      if (i < 0) continue
+      const parts = []
+      let last = 0
+      for (; i >= 0; i = f.indexOf(fq, last)) {
+        parts.push(text.slice(last, i), h('mark', {}, text.slice(i, i + fq.length)))
+        last = i + fq.length
+      }
+      node.replaceWith(...parts, text.slice(last))
+    }
+  }
 }
 
 function thread(t) {
+  const q = foldEach(state.commentQuery.trim())
+  const has = (c) => !!q && foldEach(`${c.author}\n${c.body}`).includes(q)
+  const below = (c) => t.comments.filter((r) => r.parent === c.id).flatMap((r) => [r, ...below(r)])
+  const latest = (c) => [c, ...below(c)].reduce((a, x) => (x.created > a ? x.created : a), '')
+  const byId = Object.fromEntries(t.comments.map((c) => [c.id, c]))
   const roots = t.comments.filter((c) => !c.parent)
-  const q = state.commentQuery.trim().toLowerCase()
-  const inside = (c) => `${c.author}\n${c.body}`.toLowerCase().includes(q) || t.comments.some((r) => r.parent === c.id && inside(r))
-  let shown = q ? roots.filter(inside) : roots
-  if (state.newest) shown = [...shown].reverse()
-  return h('div', { class: 'thread', id: 'thread' }, q && h('p', { class: 'faint' }, T.threads(shown.length, roots.length)), shown.map((c) => comment(t, c)))
+  const shown = (q ? roots.filter((c) => has(c) || below(c).some(has)) : roots).sort((a, b) => latest(a).localeCompare(latest(b)))
+  if (state.newest) shown.reverse()
+  const flip = (set, id) => () => {
+    set.has(id) ? set.delete(id) : set.add(id)
+    refreshThread(t)
+  }
+  const head = (c, small) => h('header', { class: 'cmt-head' }, face(t, c.author || '?', small), h('strong', { class: 'by' }, c.author || '?'), h('span', { class: 'when', title: stamp(c.created) }, when(c.created)))
+  const text = (c) => {
+    const long = c.body.length > 520 || c.body.split('\n').length > 8
+    const open = state.openComments.has(c.id) || has(c)
+    return [h('div', { class: `cmt-text${long && !open ? ' clamp' : ''}` }, rich(c.body)), long && !has(c) && h('button', { class: 'cmt-more', onclick: flip(state.openComments, c.id) }, open ? T.showLess : T.showMore)]
+  }
+  const reply = (root, r) => {
+    const to = r.parent !== root.id && byId[r.parent]
+    const flat = to && to.body.replace(/\s+/g, ' ')
+    return h('div', { class: 'cmt-reply' }, head(r, true), to && h('div', { class: 'cmt-quote', title: flat }, h('b', {}, `↳ ${to.author}`), ' ', flat.slice(0, 160)), text(r))
+  }
+  const card = (c) => {
+    const replies = below(c).sort((a, b) => a.created.localeCompare(b.created))
+    const middle = replies.slice(1, -2)
+    const folded = replies.length > 4 && !state.openReplies.has(c.id) && !middle.some(has)
+    return h(
+      'article',
+      { class: 'cmt' },
+      head(c),
+      text(c),
+      replies.length > 0 &&
+        h(
+          'div',
+          { class: 'cmt-replies' },
+          h('div', { class: 'cmt-count' }, T.replies(replies.length), replies.length > 4 && !folded && !q && h('button', { onclick: flip(state.openReplies, c.id) }, T.fold)),
+          folded
+            ? [
+                reply(c, replies[0]),
+                h('button', { class: 'cmt-gap', onclick: flip(state.openReplies, c.id) }, h('span', { class: 'cmt-stack' }, [...new Set(middle.map((r) => r.author || '?'))].map((n) => face(t, n, true))), T.moreReplies(middle.length)),
+                replies.slice(-2).map((r) => reply(c, r)),
+              ]
+            : replies.map((r) => reply(c, r)),
+        ),
+    )
+  }
+  const el = h(
+    'div',
+    { class: 'thread', id: 'thread' },
+    q && !shown.length && h('p', { class: 'faint' }, T.noCommentMatch),
+    shown.map(card),
+    q && shown.length > 0 && shown.length < roots.length && h('p', { class: 'faint' }, T.hiddenThreads(roots.length - shown.length)),
+  )
+  mark(el, state.commentQuery.trim())
+  return el
+}
+
+function focusMatch(scroll) {
+  const marks = [...document.querySelectorAll('#thread mark')]
+  state.commentCur = Math.min(state.commentCur, Math.max(0, marks.length - 1))
+  marks.forEach((m, i) => m.classList.toggle('cur', i === state.commentCur))
+  const hits = document.getElementById('hits')
+  if (hits) hits.textContent = state.commentQuery.trim() ? `${marks.length ? state.commentCur + 1 : 0} / ${marks.length}` : ''
+  for (const b of document.querySelectorAll('.find .icon')) b.disabled = !marks.length
+  if (scroll) marks[state.commentCur]?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+}
+
+function refreshThread(t) {
+  document.getElementById('thread')?.replaceWith(thread(t))
+  focusMatch(false)
+}
+
+function stepMatch(d) {
+  const n = document.querySelectorAll('#thread mark').length
+  if (!n) return
+  state.commentCur = (state.commentCur + d + n) % n
+  focusMatch(true)
 }
 
 function ticketView() {
   const t = state.ticket
   const back = h('button', { class: 'icon', title: T.back, 'aria-label': T.back, onclick: () => ((state.view = PAGE ? 'inbox' : 'sprint'), (state.error = ''), (state.note = ''), render()) }, '←')
   if (t.loading || t.failed) return [h('div', { class: 'bar' }, back, h('h2', {}, t.key)), h('div', { class: 'body' }, state.error ? h('p', { class: 'bad' }, state.error) : spinner(T.loadingTicket(t.key)))]
+  const fact = (k, v, wide) => v && (!Array.isArray(v) || v.length) && h('div', { class: `fact${wide ? ' wide' : ''}` }, h('span', {}, k), h('div', {}, v))
+  const who = (name) => [face(t, name, true), h('span', { class: 'ell', title: name }, name)]
+  const extra = t.custom.map((f) => fact(f.name, dateish(f.value), true))
   const facts = [
-    [T.status, h('span', { class: `status ${t.category}` }, t.status)],
-    [T.assignee, t.assignee || T.unassigned],
-    [T.priority, t.priority && [t.urgency > 0 && h('span', { class: `urgency u${t.urgency}` }, URGENCY[t.urgency]), ' ', t.priority]],
-    [T.kind, t.kind],
-    [T.parent, t.epic && `${t.epic.key} ${t.epic.title}`],
-    [T.sprintField, t.sprint],
-    [T.reporter, t.reporter],
-    [T.labels, t.labels.join(', ')],
-    [T.components, t.components.join(', ')],
-    [T.versions, t.versions.join(', ')],
-    ...t.custom.map((f) => [f.name, f.value]),
-    [T.updated, (t.updated || '').slice(0, 10)],
-  ].filter(([, v]) => v)
+    fact(T.status, h('span', { class: `status ${t.category}` }, t.status), true),
+    fact(T.assignee, t.assignee ? who(t.assignee) : T.unassigned),
+    fact(T.reporter, t.reporter && who(t.reporter)),
+    fact(T.priority, t.priority && [t.urgency > 0 && h('span', { class: `urgency u${t.urgency}` }, URGENCY[t.urgency]), h('span', { class: 'ell' }, t.priority)]),
+    fact(T.kind, t.kind),
+    fact(T.sprintField, t.sprint && h('span', { class: 'ell', title: t.sprint }, t.sprint)),
+    fact(T.updated, t.updated && h('span', { title: stamp(t.updated) }, when(t.updated))),
+    fact(T.parent, t.epic && h('span', { class: 'ell', title: t.epic.title }, h('span', { class: 'key' }, t.epic.key), ' ', t.epic.title), true),
+    fact(T.labels, t.labels.join(', '), true),
+    fact(T.components, t.components.join(', '), true),
+    fact(T.versions, t.versions.join(', '), true),
+    state.allFields && extra,
+  ]
   const act = (kind) => {
     state.busy = kind
     state.note = kind === 'brief' ? T.briefing : ''
@@ -1373,15 +1518,26 @@ function ticketView() {
     send(kind, { account: t.account, key: t.key })
     render()
   }
-  const search = h('input', {
-    type: 'search',
-    placeholder: T.searchComments,
-    value: state.commentQuery,
-    oninput: (e) => {
-      state.commentQuery = e.target.value
-      document.getElementById('thread').replaceWith(thread(t))
-    },
-  })
+  const search = h(
+    'span',
+    { class: 'find' },
+    h('input', {
+      type: 'search',
+      placeholder: T.searchComments,
+      value: state.commentQuery,
+      oninput: (e) => {
+        state.commentQuery = e.target.value
+        state.commentCur = 0
+        refreshThread(t)
+      },
+      onkeydown: (e) => {
+        if (e.key !== 'Enter') return
+        e.preventDefault()
+        stepMatch(e.shiftKey ? -1 : 1)
+      },
+    }),
+    h('span', { class: 'find-nav' }, h('span', { id: 'hits' }), h('button', { class: 'icon', title: T.prevMatch, 'aria-label': T.prevMatch, onclick: () => stepMatch(-1) }, '↑'), h('button', { class: 'icon', title: T.nextMatch, 'aria-label': T.nextMatch, onclick: () => stepMatch(1) }, '↓')),
+  )
   const sort = (newest, label) => h('button', { 'aria-pressed': String(state.newest === newest), onclick: () => ((state.newest = newest), render()) }, label)
   const main = h(
     'div',
@@ -1425,9 +1581,10 @@ function ticketView() {
   const side = h(
     'aside',
     { class: 'side' },
-    h('dl', { class: 'facts' }, facts.map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
-    t.subtasks.length > 0 && h('section', {}, h('h3', {}, T.subtasks, h('small', {}, t.subtasks.length)), t.subtasks.map((s) => keyLink(t.account, s))),
-    t.links.length > 0 && h('section', {}, h('h3', {}, T.links, h('small', {}, t.links.length)), t.links.map((l) => keyLink(t.account, l, l.relation))),
+    h('div', { class: 'fact-grid' }, facts),
+    extra.length > 0 && h('button', { class: 'more-fields', onclick: () => ((state.allFields = !state.allFields), render()) }, state.allFields ? T.fewerFields : T.moreFields(extra.length)),
+    t.subtasks.length > 0 && h('section', {}, h('h3', {}, T.subtasks, h('small', {}, t.subtasks.length)), h('div', { class: 'lcards' }, t.subtasks.map((s) => linkCard(t.account, s)))),
+    t.links.length > 0 && h('section', {}, h('h3', {}, T.links, h('small', {}, t.links.length)), h('div', { class: 'lcards' }, t.links.map((l) => linkCard(t.account, l, l.relation)))),
   )
   return [
     h('div', { class: 'bar' }, back, h('h2', { class: 'mono' }, t.key)),
@@ -1542,6 +1699,7 @@ function render() {
   const views = { loading: () => [h('div', { class: 'body' }, spinner())], welcome, noAccount, sprint: sprintView, ticket: ticketView, setup: setupView, inbox: inboxView }
   app.className = state.view === 'sprint' && state.tab === 'sprint' && state.layout === 'board' ? 'is-board' : ''
   app.replaceChildren(...views[state.view]().flat(Infinity).filter(Boolean))
+  if (state.view === 'ticket') focusMatch(false)
   floating()
   if (at >= 0) {
     const input = app.querySelectorAll('input')[at]

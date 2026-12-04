@@ -27,6 +27,8 @@ pub struct Comment {
     pub author: String,
     pub created: String,
     pub body: String,
+    #[serde(skip)]
+    pub avatar: String,
 }
 
 #[derive(Serialize, Debug)]
@@ -78,6 +80,7 @@ pub struct Ticket {
     pub attachments: Vec<File>,
     pub comments: Vec<Comment>,
     pub custom: Vec<Field>,
+    pub avatars: BTreeMap<String, String>,
 }
 
 pub fn text(value: &Value) -> String {
@@ -86,6 +89,10 @@ pub fn text(value: &Value) -> String {
 
 fn person(value: &Value) -> Option<String> {
     value.is_object().then(|| text(&value["displayName"]))
+}
+
+fn avatar(value: &Value) -> String {
+    text(&value["avatarUrls"]["48x48"])
 }
 
 pub fn urgency(priority: &Value) -> u8 {
@@ -265,6 +272,7 @@ pub fn comments(page: &Value) -> Vec<Comment> {
             author: person(&c["author"]).unwrap_or_default(),
             created: text(&c["created"]),
             body: adf(&c["body"]).trim().to_string(),
+            avatar: avatar(&c["author"]),
         })
         .collect()
 }
@@ -308,6 +316,16 @@ pub fn ticket(issue: &Value, comments: Vec<Comment>, account: &str, site: &str) 
         }
     }
     let key = text(&issue["key"]);
+    let mut avatars = BTreeMap::new();
+    for p in [&f["assignee"], &f["reporter"]] {
+        if let Some(name) = person(p) {
+            avatars.insert(name, avatar(p));
+        }
+    }
+    for c in &comments {
+        avatars.insert(c.author.clone(), c.avatar.clone());
+    }
+    avatars.retain(|name, url| !name.is_empty() && !url.is_empty());
     Ticket {
         account: account.to_string(),
         url: format!("https://{site}/browse/{key}"),
@@ -359,6 +377,7 @@ pub fn ticket(issue: &Value, comments: Vec<Comment>, account: &str, site: &str) 
             .collect(),
         comments,
         custom,
+        avatars,
     }
 }
 
@@ -981,7 +1000,7 @@ mod tests {
     #[test]
     fn reads_a_ticket_and_writes_its_context() {
         let comments = comments(&json!({ "comments": [
-            { "id": "1", "author": { "displayName": "Bob" }, "created": "2026-11-02T10:00", "body": { "type": "doc", "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "No PayPal." }] }] } },
+            { "id": "1", "author": { "displayName": "Bob", "avatarUrls": { "48x48": "https://secure.gravatar.com/avatar/b" } }, "created": "2026-11-02T10:00", "body": { "type": "doc", "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "No PayPal." }] }] } },
             { "id": 2, "parentId": 1, "author": { "displayName": "Ada" }, "created": "2026-11-03T10:00", "body": { "type": "doc", "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "Agreed." }] }] } }
         ] }));
         let t = ticket(&issue(), comments, "a1", "acme.atlassian.net");
@@ -989,6 +1008,8 @@ mod tests {
         assert_eq!(t.sprint, "Sprint 4");
         assert_eq!(t.urgency, 3);
         assert_eq!(t.custom.len(), 1);
+        assert_eq!(t.avatars.get("Bob").map(String::as_str), Some("https://secure.gravatar.com/avatar/b"));
+        assert!(!t.avatars.contains_key("Ada"));
         assert_eq!(t.description, "## Goal\n\nUse **Stripe**\n\n- 3DS");
         let c = context(&t);
         assert!(c.starts_with("<ticket source=\"jira\" key=\"RING-12\" url=\"https://acme.atlassian.net/browse/RING-12\">\n# RING-12 Pay by card\n"));

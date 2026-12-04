@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.14.0 · 2026-12-04
+
+- Comments show as one card per thread with people's photos, long messages folded behind Show more
+- Replies read in order, each reply to a reply quoting the message it answers; long threads fold their middle replies
+- Searching the comments highlights every match, counts them and jumps between them with Enter and Shift+Enter
+- The ticket's side column shows its fields in a two-column grid with photos, readable dates, and custom fields behind a button
+
 ## 0.13.0 · 2026-12-03
 
 - On the board, drag a ticket to another column to move it in Jira

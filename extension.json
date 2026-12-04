@@ -1,6 +1,6 @@
 {
   "id": "jira",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "api": 1,
   "squadron": ">=0.75.0",
   "name": { "en": "Jira", "fr": "Jira" },
@@ -10,7 +10,7 @@
   },
   "logo": "logo.svg",
   "wasm": "target/wasm32-wasip2/release/jira.wasm",
-  "permissions": { "exec": ["claude", "git"], "network": ["api.media.atlassian.com"], "agents": ["read", "activity", "show"] },
+  "permissions": { "exec": ["claude", "git"], "network": ["api.media.atlassian.com", "secure.gravatar.com", "avatar-management--avatars.us-west-2.prod.public.atl-paas.net"], "agents": ["read", "activity", "show"] },
   "contributes": {
     "accounts": {
       "label": { "en": "Jira sites", "fr": "Sites Jira" },

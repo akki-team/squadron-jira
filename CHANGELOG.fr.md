@@ -1,5 +1,12 @@
 # Journal des modifications
 
+## 0.14.0 · 2026-12-04
+
+- Les commentaires s’affichent en une carte par fil avec la photo des personnes, les messages longs repliés derrière Afficher plus
+- Les réponses se lisent dans l’ordre, chaque réponse à une réponse cite le message auquel elle répond ; les longs fils replient leurs réponses du milieu
+- La recherche dans les commentaires surligne chaque résultat, les compte et passe de l’un à l’autre avec Entrée et Maj+Entrée
+- La colonne d’informations du ticket présente ses champs sur deux colonnes, avec les photos, des dates lisibles et les champs personnalisés derrière un bouton
+
 ## 0.13.0 · 2026-12-03
 
 - Sur le tableau, glissez un ticket vers une autre colonne pour le déplacer dans Jira

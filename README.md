@@ -43,6 +43,7 @@ Agents get four tools:
 - `claude`, with any arguments: **Turn into an instruction** runs Claude Code on Haiku, with no tools;
 - `git`, with any arguments: reads the last commits and the branches to suggest Jira projects;
 - HTTPS requests to `api.media.atlassian.com`, where Jira sends attachments. The Jira sites you add need no permission;
+- HTTPS requests to `secure.gravatar.com` and `avatar-management--avatars.us-west-2.prod.public.atl-paas.net`, where Jira keeps people's photos, shown next to comments, the assignee and the reporter;
 - `agents: read` and `agents: activity`: the open agents of the project for **Send to this agent ▾**, and the state, the branch and the archive of the agents launched from a ticket, for the **Agent ▾** menu, and hides or shows the Jira button of one project;
 - `agents: show`: brings the agent you pick in those menus on screen.
 
