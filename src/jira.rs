@@ -94,7 +94,7 @@ fn person(value: &Value) -> Option<String> {
     value.is_object().then(|| text(&value["displayName"]))
 }
 
-fn avatar(value: &Value) -> String {
+pub fn avatar(value: &Value) -> String {
     text(&value["avatarUrls"]["48x48"])
 }
 
@@ -396,7 +396,7 @@ pub fn adf(node: &Value) -> String {
     out
 }
 
-fn mentions(node: &Value) -> Vec<String> {
+pub fn mentions(node: &Value) -> Vec<String> {
     let mut found = Vec::new();
     if node["type"] == "mention" {
         let name = text(&node["attrs"]["text"]);

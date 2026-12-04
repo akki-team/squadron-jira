@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16.0 · 2026-12-04
+
+- The For you list reads as a timeline by day: the person's photo, Assigned, Mentioned and Commented badges, the ticket key in Jira blue and the comment in a bubble, with the events of one person on one ticket a few minutes apart shown together
+
 ## 0.15.1 · 2026-12-04
 
 - The Jira page opened from Extensions also reopens on the ticket or tab you left
