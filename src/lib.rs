@@ -404,6 +404,17 @@ fn thumb(account: &Account, id: &str) -> Result<String, String> {
     Ok(data_url(&answer))
 }
 
+fn image(account: &Account, id: &str) -> Result<String, String> {
+    if !id.chars().all(|c| c.is_ascii_digit()) || id.is_empty() {
+        return Err("Invalid attachment.".into());
+    }
+    let answer = host::fetch_bytes(&request(account, "GET", &format!("/rest/api/3/attachment/content/{id}"), None))?;
+    if answer.status != 200 {
+        return Err(format!("Jira answered {}.", answer.status));
+    }
+    Ok(data_url(&answer))
+}
+
 const AVATAR_HOSTS: [&str; 2] = ["secure.gravatar.com", "avatar-management--avatars.us-west-2.prod.public.atl-paas.net"];
 
 fn avatar(url: &str) -> Result<String, String> {
@@ -713,6 +724,7 @@ fn page_answer(to: &str, kind: &str, message: &Value) -> Result<Value, String> {
         }
         "thumb" => json!({ "type": "thumb", "id": text("id"), "url": thumb(&account(&text("account"))?, &text("id"))? }),
         "avatar" => json!({ "type": "avatar", "src": text("src"), "url": avatar(&text("src"))? }),
+        "image" => json!({ "type": "image", "id": text("id"), "url": image(&account(&text("account"))?, &text("id"))? }),
         "open" => {
             open(&account(&text("account"))?, &text("id"), &text("name"))?;
             json!({ "type": "opened", "id": text("id") })
@@ -810,6 +822,7 @@ fn answer(to: &str, kind: &str, agent: &Agent, message: &Value) -> Result<Value,
             "rail": host::state_get("rail").as_deref() != Some("off"),
             "order": host::state_get(&format!("order:{}", agent.project)).and_then(|s| serde_json::from_str::<Value>(&s).ok()).unwrap_or(json!([])),
             "filters": host::state_get(&format!("filters:{}", agent.project)).and_then(|s| serde_json::from_str::<Value>(&s).ok()).unwrap_or(json!({})),
+            "place": host::state_get(&format!("place:{}", agent.project)).and_then(|s| serde_json::from_str::<Value>(&s).ok()).unwrap_or(json!({})),
             })
         }
         "read" => {
@@ -836,6 +849,13 @@ fn answer(to: &str, kind: &str, agent: &Agent, message: &Value) -> Result<Value,
             let keep = filters.is_object() && saved.len() < 20_000;
             host::state_set(&format!("filters:{}", agent.project), keep.then_some(saved.as_str()));
             json!({ "type": "filters" })
+        }
+        "place" => {
+            let place = &message["place"];
+            let saved = place.to_string();
+            let keep = place.is_object() && saved.len() < 1_000;
+            host::state_set(&format!("place:{}", agent.project), keep.then_some(saved.as_str()));
+            json!({ "type": "place" })
         }
         "rail" => {
             let on = message["on"].as_bool().unwrap_or(true);
@@ -886,6 +906,7 @@ fn answer(to: &str, kind: &str, agent: &Agent, message: &Value) -> Result<Value,
         }
         "thumb" => json!({ "type": "thumb", "id": text("id"), "url": thumb(&account(&text("account"))?, &text("id"))? }),
         "avatar" => json!({ "type": "avatar", "src": text("src"), "url": avatar(&text("src"))? }),
+        "image" => json!({ "type": "image", "id": text("id"), "url": image(&account(&text("account"))?, &text("id"))? }),
         "open" => {
             open(&account(&text("account"))?, &text("id"), &text("name"))?;
             json!({ "type": "opened", "id": text("id") })

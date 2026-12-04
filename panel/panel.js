@@ -294,6 +294,7 @@ const state = {
   openReplies: new Set(),
   allFields: false,
   avatars: {},
+  images: {},
   newest: true,
   error: '',
   note: '',
@@ -318,6 +319,16 @@ const send = (type, extra = {}) => squadron.send({ ...extra, type, to: me })
 
 let kept = ''
 const snapshot = () => JSON.stringify({ source: state.source, f: state.f })
+let placed = ''
+
+function remember() {
+  if (PAGE || !state.project || !['sprint', 'ticket'].includes(state.view)) return
+  const now = JSON.stringify({ tab: state.tab, ticket: state.view === 'ticket' && state.ticket ? { account: state.ticket.account, key: state.ticket.key } : null })
+  if (now === placed) return
+  placed = now
+  send('place', { place: JSON.parse(now) })
+}
+
 function keep() {
   const now = snapshot()
   if (!state.project || now === kept) return
@@ -558,8 +569,12 @@ squadron.on((msg) => {
       if (!msg.accounts.length) state.view = 'noAccount'
       else if (!msg.sources.length) state.view = 'welcome'
       else {
+        const p = msg.place || {}
         state.view = 'sprint'
-        return loadSprint()
+        state.tab = p.tab === 'foryou' ? 'foryou' : 'sprint'
+        loadSprint()
+        if (p.ticket?.key && msg.accounts.some((a) => a.id === p.ticket.account)) openTicket(p.ticket.account, p.ticket.key)
+        return
       }
       break
     case 'sprint':
@@ -574,6 +589,14 @@ squadron.on((msg) => {
     case 'ticket':
       state.ticket = msg.ticket
       for (const f of msg.ticket.attachments) if (f.mime.startsWith('image/') && !state.thumbs[f.id]) send('thumb', { account: msg.ticket.account, id: f.id })
+      for (const text of [msg.ticket.description, ...msg.ticket.comments.map((c) => c.body)])
+        for (const line of (text || '').split('\n')) {
+          const f = pictureOf(line)
+          if (f && !(f.id in state.images)) {
+            state.images[f.id] = ''
+            send('image', { account: msg.ticket.account, id: f.id })
+          }
+        }
       for (const src of Object.values(msg.ticket.avatars || {}))
         if (!(src in state.avatars)) {
           state.avatars[src] = ''
@@ -585,6 +608,9 @@ squadron.on((msg) => {
       break
     case 'avatar':
       state.avatars[msg.src] = msg.url
+      break
+    case 'image':
+      state.images[msg.id] = msg.url
       break
     case 'opened':
     case 'launch':
@@ -627,7 +653,7 @@ squadron.on((msg) => {
       state.error = ''
       break
     case 'error':
-      if (msg.for === 'thumb' || msg.for === 'avatar') return
+      if (msg.for === 'thumb' || msg.for === 'avatar' || msg.for === 'image') return
       if (msg.for === 'sprint') {
         state.loading = false
         state.sprint = { tickets: [], sprints: [], errors: [msg.message] }
@@ -1370,8 +1396,43 @@ function face(t, name, small) {
   return h('span', { class: `who${small ? ' sm' : ''}`, title: name }, src ? h('img', { src, alt: '' }) : initials(name))
 }
 
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+let inlineFor = null
+let inlineRe = null
+
+function inlineSyntax() {
+  const names = state.ticket?.mentions || []
+  if (inlineFor === names) return inlineRe
+  const at = [...names].sort((a, b) => b.length - a.length).map(escapeRe)
+  inlineFor = names
+  inlineRe = new RegExp(`(\\*\\*[^*]+\\*\\*|\`[^\`]+\`|~~[^~]+~~|(?<![\\w*])\\*(?=\\S)[^*\\n]+?\\*(?![\\w*])|(?<!\\w)_(?=\\S)[^_\\n]+?_(?!\\w)${at.length ? `|@(?:${at.join('|')})` : ''})`)
+  return inlineRe
+}
+
 function inline(line) {
-  return line.split(/(\*\*[^*]+\*\*|`[^`]+`)/).map((part) => (/^\*\*.+\*\*$/.test(part) ? h('strong', {}, part.slice(2, -2)) : /^`.+`$/.test(part) ? h('code', {}, part.slice(1, -1)) : part))
+  return line.split(inlineSyntax()).map((part, i) => {
+    if (i % 2 === 0) return part
+    if (part.startsWith('**')) return h('strong', {}, part.slice(2, -2))
+    if (part.startsWith('`')) return h('code', {}, part.slice(1, -1))
+    if (part.startsWith('~~')) return h('s', {}, part.slice(2, -2))
+    if (part.startsWith('*')) return h('strong', {}, part.slice(1, -1).trim())
+    if (part.startsWith('_')) return h('em', {}, part.slice(1, -1))
+    return h('span', { class: 'at' }, part)
+  })
+}
+
+const pictureOf = (line) => {
+  const name = line.trim().match(/^\[(.+)\]$/)?.[1]
+  return name && state.ticket?.attachments?.find((f) => f.name === name && f.mime.startsWith('image/'))
+}
+
+function picture(f) {
+  const src = state.images[f.id]
+  const open = () => {
+    state.busy = `open:${f.id}`
+    send('open', { account: state.ticket.account, id: f.id, name: f.name })
+  }
+  return src ? h('img', { class: 'picture', src, alt: f.name, title: f.name, onclick: open }) : h('button', { class: 'picture-wait', onclick: open }, f.name)
 }
 
 function rich(text) {
@@ -1381,7 +1442,14 @@ function rich(text) {
     text.split(/\n{2,}/).map((block) => {
       const heading = block.match(/^#{1,6} (.*)$/)
       if (heading && !block.includes('\n')) return h('p', { class: 'heading' }, inline(heading[1]))
-      return h('p', {}, block.split('\n').map((line, i) => [i ? h('br') : null, inline(line)]))
+      return h(
+        'p',
+        {},
+        block.split('\n').map((line, i) => {
+          const f = pictureOf(line)
+          return [i && !f ? h('br') : null, f ? picture(f) : inline(line)]
+        }),
+      )
     }),
   )
 }
@@ -1693,6 +1761,7 @@ function setupView() {
 
 function render() {
   keep()
+  remember()
   const app = document.getElementById('app')
   const focused = document.activeElement
   const at = focused?.tagName === 'INPUT' && focused.type !== 'checkbox' ? [...app.querySelectorAll('input')].indexOf(focused) : -1

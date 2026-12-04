@@ -29,6 +29,8 @@ pub struct Comment {
     pub body: String,
     #[serde(skip)]
     pub avatar: String,
+    #[serde(skip)]
+    pub mentions: Vec<String>,
 }
 
 #[derive(Serialize, Debug)]
@@ -81,6 +83,7 @@ pub struct Ticket {
     pub comments: Vec<Comment>,
     pub custom: Vec<Field>,
     pub avatars: BTreeMap<String, String>,
+    pub mentions: Vec<String>,
 }
 
 pub fn text(value: &Value) -> String {
@@ -273,6 +276,7 @@ pub fn comments(page: &Value) -> Vec<Comment> {
             created: text(&c["created"]),
             body: adf(&c["body"]).trim().to_string(),
             avatar: avatar(&c["author"]),
+            mentions: mentions(&c["body"]),
         })
         .collect()
 }
@@ -326,6 +330,10 @@ pub fn ticket(issue: &Value, comments: Vec<Comment>, account: &str, site: &str) 
         avatars.insert(c.author.clone(), c.avatar.clone());
     }
     avatars.retain(|name, url| !name.is_empty() && !url.is_empty());
+    let mut named: Vec<String> = mentions(&f["description"]);
+    named.extend(comments.iter().flat_map(|c| c.mentions.iter().cloned()));
+    named.sort();
+    named.dedup();
     Ticket {
         account: account.to_string(),
         url: format!("https://{site}/browse/{key}"),
@@ -378,6 +386,7 @@ pub fn ticket(issue: &Value, comments: Vec<Comment>, account: &str, site: &str) 
         comments,
         custom,
         avatars,
+        mentions: named,
     }
 }
 
@@ -385,6 +394,19 @@ pub fn adf(node: &Value) -> String {
     let mut out = String::new();
     block(node, &mut out, "");
     out
+}
+
+fn mentions(node: &Value) -> Vec<String> {
+    let mut found = Vec::new();
+    if node["type"] == "mention" {
+        let name = text(&node["attrs"]["text"]);
+        let name = name.trim_start_matches('@');
+        if !name.is_empty() {
+            found.push(name.to_string());
+        }
+    }
+    found.extend(children(node).flat_map(mentions));
+    found
 }
 
 fn children(node: &Value) -> impl Iterator<Item = &Value> {
@@ -403,7 +425,7 @@ fn span(node: &Value) -> String {
             for mark in node["marks"].as_array().into_iter().flatten() {
                 s = match mark["type"].as_str().unwrap_or_default() {
                     "strong" => format!("**{s}**"),
-                    "em" => format!("*{s}*"),
+                    "em" => format!("_{s}_"),
                     "strike" => format!("~~{s}~~"),
                     "code" => format!("`{s}`"),
                     "link" => format!("[{s}]({})", text(&mark["attrs"]["href"])),
@@ -1001,7 +1023,7 @@ mod tests {
     fn reads_a_ticket_and_writes_its_context() {
         let comments = comments(&json!({ "comments": [
             { "id": "1", "author": { "displayName": "Bob", "avatarUrls": { "48x48": "https://secure.gravatar.com/avatar/b" } }, "created": "2026-11-02T10:00", "body": { "type": "doc", "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "No PayPal." }] }] } },
-            { "id": 2, "parentId": 1, "author": { "displayName": "Ada" }, "created": "2026-11-03T10:00", "body": { "type": "doc", "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "Agreed." }] }] } }
+            { "id": 2, "parentId": 1, "author": { "displayName": "Ada" }, "created": "2026-11-03T10:00", "body": { "type": "doc", "content": [{ "type": "paragraph", "content": [{ "type": "mention", "attrs": { "text": "@Bob Stone" } }, { "type": "text", "text": " Agreed." }] }] } }
         ] }));
         let t = ticket(&issue(), comments, "a1", "acme.atlassian.net");
         assert_eq!(t.url, "https://acme.atlassian.net/browse/RING-12");
@@ -1010,13 +1032,14 @@ mod tests {
         assert_eq!(t.custom.len(), 1);
         assert_eq!(t.avatars.get("Bob").map(String::as_str), Some("https://secure.gravatar.com/avatar/b"));
         assert!(!t.avatars.contains_key("Ada"));
+        assert_eq!(t.mentions, ["Bob Stone"]);
         assert_eq!(t.description, "## Goal\n\nUse **Stripe**\n\n- 3DS");
         let c = context(&t);
         assert!(c.starts_with("<ticket source=\"jira\" key=\"RING-12\" url=\"https://acme.atlassian.net/browse/RING-12\">\n# RING-12 Pay by card\n"));
         assert!(c.contains("- Parent: RING-1 Payments\n"));
         assert!(c.contains("- Story points: 5\n"));
         assert!(c.contains("- blocks RING-13 Refunds (To Do)\n"));
-        assert!(c.contains("- Bob (2026-11-02): No PayPal.\n  - Ada (2026-11-03): Agreed.\n"));
+        assert!(c.contains("- Bob (2026-11-02): No PayPal.\n  - Ada (2026-11-03): @Bob Stone Agreed.\n"));
         assert!(c.contains("## Attachments\n- flow.png (id 100, image/png, 2 KB)\n"));
         assert!(c.ends_with("</ticket>"));
         let some = context_with(&t, &["description".into(), "status".into()]);
