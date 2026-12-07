@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.0 · 2026-12-07
+
+- Reply to a comment from the ticket: the ↩ button on a comment or a reply opens a box at the end of its thread
+
 ## 0.17.0 · 2026-12-07
 
 - An option in the settings turns off the Done when that Haiku writes for a new agent and in Turn into an instruction

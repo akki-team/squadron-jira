@@ -327,6 +327,17 @@ fn ticket(account: &Account, key: &str) -> Result<jira::Ticket, String> {
     ))
 }
 
+fn reply(account: &Account, key: &str, parent: &str, body: &str) -> Result<(), String> {
+    if !jira::ticket_key(key) {
+        return Err(format!("{key} is not a Jira key."));
+    }
+    if body.trim().is_empty() {
+        return Err("The reply is empty.".into());
+    }
+    call(account, "POST", &format!("/rest/api/3/issue/{key}/comment"), Some(json!({ "body": jira::doc(body), "parentId": parent })))?;
+    Ok(())
+}
+
 fn account_for(project: &str, key: &str) -> Result<Account, String> {
     let prefix = key.split('-').next().unwrap_or_default();
     let all = host::accounts();
@@ -732,10 +743,13 @@ fn page_answer(to: &str, kind: &str, message: &Value) -> Result<Value, String> {
             inbox::read(&ids, message["all"] == true, None);
             json!({ "type": "read" })
         }
-        "ticket" => {
+        "ticket" | "reply" => {
+            if kind == "reply" {
+                reply(&account(&text("account"))?, &text("key"), &text("parent"), &text("body"))?;
+            }
             let mut found = serde_json::to_value(inbox::ticket_for(&text("account"), &text("key"))?).map_err(|e| e.to_string())?;
             found["folder"] = json!(inbox::folder_of(&text("account"), &text("key")));
-            json!({ "type": "ticket", "ticket": found })
+            json!({ "type": if kind == "reply" { "replied" } else { "ticket" }, "ticket": found })
         }
         "thumb" => json!({ "type": "thumb", "id": text("id"), "url": thumb(&account(&text("account"))?, &text("id"))? }),
         "avatar" => json!({ "type": "avatar", "src": text("src"), "url": avatar(&text("src"))? }),
@@ -905,6 +919,11 @@ fn answer(to: &str, kind: &str, agent: &Agent, message: &Value) -> Result<Value,
             found
         }
         "ticket" => json!({ "type": "ticket", "ticket": ticket(&account(&text("account"))?, &text("key"))? }),
+        "reply" => {
+            let a = account(&text("account"))?;
+            reply(&a, &text("key"), &text("parent"), &text("body"))?;
+            json!({ "type": "replied", "ticket": ticket(&a, &text("key"))? })
+        }
         "move" => {
             let (a, key, column) = (account(&text("account"))?, text("key"), text("column"));
             let project = key.rsplit_once('-').map(|(p, _)| p).unwrap_or_default();
