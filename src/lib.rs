@@ -327,15 +327,25 @@ fn ticket(account: &Account, key: &str) -> Result<jira::Ticket, String> {
     ))
 }
 
-fn reply(account: &Account, key: &str, parent: &str, body: &str) -> Result<(), String> {
+fn people(account: &Account, key: &str) -> Result<Value, String> {
+    let project = key.split('-').next().unwrap_or_default();
+    let list = call(account, "GET", &format!("/rest/api/3/user/assignable/search?project={project}&maxResults=1000"), None)?;
+    Ok(json!({ "type": "people", "project": project, "people": jira::people(&list) }))
+}
+
+fn reply(account: &Account, key: &str, parent: &str, body: &str, mentions: &Value) -> Result<(), String> {
     if !jira::ticket_key(key) {
         return Err(format!("{key} is not a Jira key."));
     }
     if body.trim().is_empty() {
         return Err("The reply is empty.".into());
     }
-    call(account, "POST", &format!("/rest/api/3/issue/{key}/comment"), Some(json!({ "body": jira::doc(body), "parentId": parent })))?;
+    call(account, "POST", &format!("/rest/api/3/issue/{key}/comment"), Some(json!({ "body": jira::doc(body, &named(mentions)), "parentId": parent })))?;
     Ok(())
+}
+
+fn named(mentions: &Value) -> Vec<(String, String)> {
+    mentions.as_array().into_iter().flatten().map(|m| (jira::text(&m["id"]), jira::text(&m["name"]))).collect()
 }
 
 fn account_for(project: &str, key: &str) -> Result<Account, String> {
@@ -745,12 +755,13 @@ fn page_answer(to: &str, kind: &str, message: &Value) -> Result<Value, String> {
         }
         "ticket" | "reply" => {
             if kind == "reply" {
-                reply(&account(&text("account"))?, &text("key"), &text("parent"), &text("body"))?;
+                reply(&account(&text("account"))?, &text("key"), &text("parent"), &text("body"), &message["mentions"])?;
             }
             let mut found = serde_json::to_value(inbox::ticket_for(&text("account"), &text("key"))?).map_err(|e| e.to_string())?;
             found["folder"] = json!(inbox::folder_of(&text("account"), &text("key")));
             json!({ "type": if kind == "reply" { "replied" } else { "ticket" }, "ticket": found })
         }
+        "people" => people(&account(&text("account"))?, &text("key"))?,
         "thumb" => json!({ "type": "thumb", "id": text("id"), "url": thumb(&account(&text("account"))?, &text("id"))? }),
         "avatar" => json!({ "type": "avatar", "src": text("src"), "url": avatar(&text("src"))? }),
         "image" => json!({ "type": "image", "id": text("id"), "url": image(&account(&text("account"))?, &text("id"))? }),
@@ -921,7 +932,7 @@ fn answer(to: &str, kind: &str, agent: &Agent, message: &Value) -> Result<Value,
         "ticket" => json!({ "type": "ticket", "ticket": ticket(&account(&text("account"))?, &text("key"))? }),
         "reply" => {
             let a = account(&text("account"))?;
-            reply(&a, &text("key"), &text("parent"), &text("body"))?;
+            reply(&a, &text("key"), &text("parent"), &text("body"), &message["mentions"])?;
             json!({ "type": "replied", "ticket": ticket(&a, &text("key"))? })
         }
         "move" => {
@@ -938,6 +949,7 @@ fn answer(to: &str, kind: &str, agent: &Agent, message: &Value) -> Result<Value,
             call(&a, "POST", &format!("/rest/api/3/issue/{key}/transitions"), Some(json!({ "transition": { "id": id } })))?;
             json!({ "type": "moved", "account": a.id, "key": key, "column": column, "status": status, "category": category })
         }
+        "people" => people(&account(&text("account"))?, &text("key"))?,
         "thumb" => json!({ "type": "thumb", "id": text("id"), "url": thumb(&account(&text("account"))?, &text("id"))? }),
         "avatar" => json!({ "type": "avatar", "src": text("src"), "url": avatar(&text("src"))? }),
         "image" => json!({ "type": "image", "id": text("id"), "url": image(&account(&text("account"))?, &text("id"))? }),
