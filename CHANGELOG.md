@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.19.0 · 2026-12-07
+
+- Mention someone in a comment reply: type @ to pick a member of the ticket's Jira project, who gets notified by Jira
+
 ## 0.18.1 · 2026-12-07
 
 - Replying to a reply no longer fails with "Jira answered 400": it goes into the comment's thread, and Jira's own message shows when Jira refuses
