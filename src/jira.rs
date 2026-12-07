@@ -390,6 +390,27 @@ pub fn ticket(issue: &Value, comments: Vec<Comment>, account: &str, site: &str) 
     }
 }
 
+pub fn doc(text: &str) -> Value {
+    let paragraphs: Vec<Value> = text
+        .trim()
+        .split("\n\n")
+        .filter(|p| !p.trim().is_empty())
+        .map(|p| {
+            let mut content = Vec::new();
+            for (i, line) in p.trim_matches('\n').split('\n').enumerate() {
+                if i > 0 {
+                    content.push(serde_json::json!({ "type": "hardBreak" }));
+                }
+                if !line.is_empty() {
+                    content.push(serde_json::json!({ "type": "text", "text": line }));
+                }
+            }
+            serde_json::json!({ "type": "paragraph", "content": content })
+        })
+        .collect();
+    serde_json::json!({ "type": "doc", "version": 1, "content": paragraphs })
+}
+
 pub fn adf(node: &Value) -> String {
     let mut out = String::new();
     block(node, &mut out, "");
@@ -1152,5 +1173,18 @@ mod tests {
             "Jira: Bad JQL"
         );
         assert_eq!(jira_error(500, ""), "Jira answered 500.");
+    }
+
+    #[test]
+    fn reply_text_becomes_paragraphs_with_breaks() {
+        let d = doc("  First line\nsecond\n\n\n\nNext  \n");
+        assert_eq!(
+            d["content"],
+            json!([
+                { "type": "paragraph", "content": [{ "type": "text", "text": "First line" }, { "type": "hardBreak" }, { "type": "text", "text": "second" }] },
+                { "type": "paragraph", "content": [{ "type": "text", "text": "Next" }] },
+            ])
+        );
+        assert_eq!(adf(&d).trim(), "First line  \nsecond\n\nNext");
     }
 }

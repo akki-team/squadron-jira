@@ -2,6 +2,7 @@
 
 ## 0.18.0 · 2026-12-07
 
+- Reply to a comment from the ticket: the ↩ button on a comment or a reply opens a box at the end of its thread
 - A button on a read event in For you marks it as unread again
 
 ## 0.17.0 · 2026-12-07

@@ -2,6 +2,7 @@
 
 ## 0.18.0 · 2026-12-07
 
+- Répondre à un commentaire depuis le ticket : le bouton ↩ d’un commentaire ou d’une réponse ouvre une zone à la fin de son fil
 - Un bouton sur un événement lu de Pour vous le remet en non lu
 
 ## 0.17.0 · 2026-12-07
