@@ -1,5 +1,9 @@
 # Journal des modifications
 
+## 0.18.0 · 2026-12-07
+
+- Un bouton sur un événement lu de Pour vous le remet en non lu
+
 ## 0.17.0 · 2026-12-07
 
 - Une option des réglages désactive le critère de fin que Haiku écrit pour un nouvel agent et dans En faire une consigne

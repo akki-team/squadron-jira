@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.0 · 2026-12-07
+
+- A button on a read event in For you marks it as unread again
+
 ## 0.17.0 · 2026-12-07
 
 - An option in the settings turns off the Done when that Haiku writes for a new agent and in Turn into an instruction
