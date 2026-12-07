@@ -740,7 +740,7 @@ fn page_answer(to: &str, kind: &str, message: &Value) -> Result<Value, String> {
         }
         "read" => {
             let ids: Vec<String> = message["ids"].as_array().into_iter().flatten().map(jira::text).collect();
-            inbox::read(&ids, message["all"] == true, None);
+            inbox::read(&ids, message["all"] == true, None, message["unread"] == true);
             json!({ "type": "read" })
         }
         "ticket" | "reply" => {
@@ -856,7 +856,7 @@ fn answer(to: &str, kind: &str, agent: &Agent, message: &Value) -> Result<Value,
         }
         "read" => {
             let ids: Vec<String> = message["ids"].as_array().into_iter().flatten().map(jira::text).collect();
-            inbox::read(&ids, message["all"] == true, Some(&agent.project));
+            inbox::read(&ids, message["all"] == true, Some(&agent.project), message["unread"] == true);
             json!({ "type": "read" })
         }
         "peers" => {

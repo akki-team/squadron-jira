@@ -315,13 +315,13 @@ pub fn publish() {
     host::panel_post("main", &message);
 }
 
-pub fn read(ids: &[String], all: bool, folder: Option<&str>) {
+pub fn read(ids: &[String], all: bool, folder: Option<&str>, unread: bool) {
     let mut list = saved();
-    for e in list.iter_mut().filter(|e| e.unread) {
-        if (all && folder.is_none_or(|f| folder_of(&e.account, &e.key).as_deref() == Some(f)))
+    for e in list.iter_mut().filter(|e| e.unread != unread) {
+        if (all && !unread && folder.is_none_or(|f| folder_of(&e.account, &e.key).as_deref() == Some(f)))
             || ids.contains(&e.id)
         {
-            e.unread = false;
+            e.unread = unread;
         }
     }
     keep(&list);
