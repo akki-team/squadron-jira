@@ -99,6 +99,8 @@ const T = fr
       replies: (n) => `${n} réponse${n > 1 ? 's' : ''}`,
       moreReplies: (n) => `${n} autre${n > 1 ? 's' : ''} réponse${n > 1 ? 's' : ''}`,
       fold: 'Replier',
+      reply: 'Répondre',
+      replyTo: (n) => `Répondre à ${n}`,
       moreFields: (n) => `${n} autre${n > 1 ? 's' : ''} champ${n > 1 ? 's' : ''}`,
       fewerFields: 'Moins de champs',
       noComment: 'Aucun commentaire.',
@@ -233,6 +235,8 @@ const T = fr
       replies: (n) => `${n} repl${n > 1 ? 'ies' : 'y'}`,
       moreReplies: (n) => `${n} more repl${n > 1 ? 'ies' : 'y'}`,
       fold: 'Fold',
+      reply: 'Reply',
+      replyTo: (n) => `Reply to ${n}`,
       moreFields: (n) => `${n} more field${n > 1 ? 's' : ''}`,
       fewerFields: 'Fewer fields',
       noComment: 'No comment.',
@@ -296,6 +300,9 @@ const state = {
   commentCur: 0,
   openComments: new Set(),
   openReplies: new Set(),
+  replyTo: null,
+  replyDraft: '',
+  replyError: '',
   allFields: false,
   avatars: {},
   images: {},
@@ -522,6 +529,9 @@ function openTicket(account, key) {
   state.commentCur = 0
   state.openComments = new Set()
   state.openReplies = new Set()
+  state.replyTo = null
+  state.replyDraft = ''
+  state.replyError = ''
   state.allFields = false
   state.error = ''
   state.note = ''
@@ -602,6 +612,12 @@ squadron.on((msg) => {
       if (t) Object.assign(t, { column: msg.column, status: msg.status, category: msg.category, moving: null })
       break
     }
+    case 'replied':
+      state.busy = ''
+      if (state.view !== 'ticket' || state.ticket?.key !== msg.ticket.key) return render()
+      state.replyTo = null
+      state.replyDraft = ''
+    // falls through
     case 'ticket':
       state.ticket = msg.ticket
       for (const f of msg.ticket.attachments) if (f.mime.startsWith('image/') && !state.thumbs[f.id]) send('thumb', { account: msg.ticket.account, id: f.id })
@@ -671,6 +687,11 @@ squadron.on((msg) => {
       break
     case 'error':
       if (msg.for === 'thumb' || msg.for === 'avatar' || msg.for === 'image') return
+      if (msg.for === 'reply') {
+        state.busy = ''
+        state.replyError = msg.message
+        return refreshThread(state.ticket, true)
+      }
       if (msg.for === 'sprint') {
         state.loading = false
         state.sprint = { tickets: [], sprints: [], errors: [msg.message] }
@@ -1544,7 +1565,64 @@ function thread(t) {
     set.has(id) ? set.delete(id) : set.add(id)
     refreshThread(t)
   }
-  const head = (c, small) => h('header', { class: 'cmt-head' }, face(t, c.author || '?', small), h('strong', { class: 'by' }, c.author || '?'), h('span', { class: 'when', title: stamp(c.created) }, when(c.created)))
+  const rootOf = (c) => (c.parent && byId[c.parent] ? rootOf(byId[c.parent]) : c)
+  const target = state.replyTo && byId[state.replyTo]
+  const aim = (c) => () => {
+    state.replyTo = c.id
+    state.replyDraft = ''
+    state.replyError = ''
+    refreshThread(t, true)
+  }
+  const box = (root) => {
+    const sending = state.busy === 'reply'
+    const go = () => {
+      if (!state.replyDraft.trim() || state.busy) return
+      state.busy = 'reply'
+      state.replyError = ''
+      send('reply', { account: t.account, key: t.key, parent: target.id, body: state.replyDraft })
+      refreshThread(t)
+    }
+    const close = () => {
+      state.replyTo = null
+      state.replyDraft = ''
+      state.replyError = ''
+      refreshThread(t)
+    }
+    const flat = target.body.replace(/\s+/g, ' ')
+    const button = h('button', { class: 'primary', disabled: sending || !state.replyDraft.trim(), onclick: go }, sending && h('span', { class: 'spin' }, '↻'), T.reply)
+    return h(
+      'div',
+      { class: 'cmt-box' },
+      target.id !== root.id && h('div', { class: 'cmt-quote', title: flat }, h('b', {}, `↳ ${target.author}`), ' ', flat.slice(0, 160)),
+      h('textarea', {
+        placeholder: `${T.replyTo(target.author || '?')}…`,
+        value: state.replyDraft,
+        disabled: sending,
+        oninput: (e) => {
+          state.replyDraft = e.target.value
+          button.disabled = !state.replyDraft.trim()
+        },
+        onkeydown: (e) => {
+          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+            e.preventDefault()
+            go()
+          }
+          if (e.key === 'Escape' && !sending) close()
+        },
+      }),
+      state.replyError && h('p', { class: 'bad' }, state.replyError),
+      h('div', { class: 'cmt-box-foot' }, h('span', { class: 'faint mono' }, 'Ctrl+↵'), h('button', { class: 'ghost', disabled: sending, onclick: close }, T.cancel), button),
+    )
+  }
+  const head = (c, small) =>
+    h(
+      'header',
+      { class: 'cmt-head' },
+      face(t, c.author || '?', small),
+      h('strong', { class: 'by' }, c.author || '?'),
+      h('span', { class: 'when', title: stamp(c.created) }, when(c.created)),
+      h('button', { class: 'icon reply', title: T.replyTo(c.author || '?'), 'aria-label': T.replyTo(c.author || '?'), onclick: aim(c) }, '↩'),
+    )
   const text = (c) => {
     const long = c.body.length > 520 || c.body.split('\n').length > 8
     const open = state.openComments.has(c.id) || has(c)
@@ -1559,11 +1637,13 @@ function thread(t) {
     const replies = below(c).sort((a, b) => a.created.localeCompare(b.created))
     const middle = replies.slice(1, -2)
     const folded = replies.length > 4 && !state.openReplies.has(c.id) && !middle.some(has)
+    const here = target && rootOf(target).id === c.id && box(c)
     return h(
       'article',
       { class: 'cmt' },
       head(c),
       text(c),
+      !replies.length && here,
       replies.length > 0 &&
         h(
           'div',
@@ -1576,6 +1656,7 @@ function thread(t) {
                 replies.slice(-2).map((r) => reply(c, r)),
               ]
             : replies.map((r) => reply(c, r)),
+          here,
         ),
     )
   }
@@ -1600,9 +1681,14 @@ function focusMatch(scroll) {
   if (scroll) marks[state.commentCur]?.scrollIntoView({ block: 'center', behavior: 'smooth' })
 }
 
-function refreshThread(t) {
+function refreshThread(t, focus) {
   document.getElementById('thread')?.replaceWith(thread(t))
   focusMatch(false)
+  const box = focus && document.querySelector('.cmt-box textarea')
+  if (!box) return
+  box.focus()
+  box.setSelectionRange(box.value.length, box.value.length)
+  box.closest('.cmt-box').scrollIntoView({ block: 'nearest', behavior: 'smooth' })
 }
 
 function stepMatch(d) {
@@ -1818,14 +1904,15 @@ function render() {
   remember()
   const app = document.getElementById('app')
   const focused = document.activeElement
-  const at = focused?.tagName === 'INPUT' && focused.type !== 'checkbox' ? [...app.querySelectorAll('input')].indexOf(focused) : -1
+  const fields = () => app.querySelectorAll('input:not([type=checkbox]), textarea')
+  const at = [...fields()].indexOf(focused)
   const views = { loading: () => [h('div', { class: 'body' }, spinner())], welcome, noAccount, sprint: sprintView, ticket: ticketView, setup: setupView, inbox: inboxView }
   app.className = state.view === 'sprint' && state.tab === 'sprint' && state.layout === 'board' ? 'is-board' : ''
   app.replaceChildren(...views[state.view]().flat(Infinity).filter(Boolean))
   if (state.view === 'ticket') focusMatch(false)
   floating()
   if (at >= 0) {
-    const input = app.querySelectorAll('input')[at]
+    const input = fields()[at]
     if (input && state.view !== 'setup') {
       input.focus()
       input.setSelectionRange(input.value.length, input.value.length)
