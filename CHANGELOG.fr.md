@@ -1,5 +1,9 @@
 # Journal des modifications
 
+## 0.19.0 · 2026-12-07
+
+- Mentionnez quelqu’un dans une réponse à un commentaire : tapez @ pour choisir un membre du projet Jira du ticket, que Jira prévient
+
 ## 0.18.1 · 2026-12-07
 
 - Répondre à une réponse n’échoue plus avec « Jira answered 400 » : elle va dans le fil du commentaire, et le message de Jira s’affiche quand Jira refuse

@@ -305,6 +305,8 @@ const state = {
   replyTo: null,
   replyDraft: '',
   replyError: '',
+  replyMentions: [],
+  people: {},
   allFields: false,
   avatars: {},
   images: {},
@@ -534,6 +536,7 @@ function openTicket(account, key) {
   state.replyTo = null
   state.replyDraft = ''
   state.replyError = ''
+  state.replyMentions = []
   state.allFields = false
   state.error = ''
   state.note = ''
@@ -619,6 +622,7 @@ squadron.on((msg) => {
       if (state.view !== 'ticket' || state.ticket?.key !== msg.ticket.key) return render()
       state.replyTo = null
       state.replyDraft = ''
+      state.replyMentions = []
     // falls through
     case 'ticket':
       state.ticket = msg.ticket
@@ -637,6 +641,10 @@ squadron.on((msg) => {
           send('avatar', { src })
         }
       break
+    case 'people':
+      state.people[msg.project] = msg.people
+      loadAvatars(msg.people)
+      return
     case 'thumb':
       state.thumbs[msg.id] = msg.url
       break
@@ -688,7 +696,7 @@ squadron.on((msg) => {
       state.error = ''
       break
     case 'error':
-      if (msg.for === 'thumb' || msg.for === 'avatar' || msg.for === 'image') return
+      if (msg.for === 'thumb' || msg.for === 'avatar' || msg.for === 'image' || msg.for === 'people') return
       if (msg.for === 'reply') {
         state.busy = ''
         state.replyError = msg.message
@@ -1575,10 +1583,16 @@ function thread(t) {
   }
   const rootOf = (c) => (c.parent && byId[c.parent] ? rootOf(byId[c.parent]) : c)
   const target = state.replyTo && byId[state.replyTo]
+  const project = t.key.split('-')[0]
   const aim = (c) => () => {
     state.replyTo = c.id
     state.replyDraft = ''
     state.replyError = ''
+    state.replyMentions = []
+    if (!(project in state.people)) {
+      state.people[project] = null
+      send('people', { account: t.account, key: t.key })
+    }
     refreshThread(t, true)
   }
   const box = (root) => {
@@ -1587,16 +1601,53 @@ function thread(t) {
       if (!state.replyDraft.trim() || state.busy) return
       state.busy = 'reply'
       state.replyError = ''
-      send('reply', { account: t.account, key: t.key, parent: rootOf(target).id, body: state.replyDraft })
+      const mentions = state.replyMentions.filter((m) => state.replyDraft.includes(`@${m.name}`))
+      send('reply', { account: t.account, key: t.key, parent: rootOf(target).id, body: state.replyDraft, mentions })
       refreshThread(t)
     }
     const close = () => {
       state.replyTo = null
       state.replyDraft = ''
       state.replyError = ''
+      state.replyMentions = []
       refreshThread(t)
     }
     const flat = target.body.replace(/\s+/g, ' ')
+    const list = h('div', { class: 'mention-list', role: 'listbox', hidden: true })
+    let found = []
+    let cur = 0
+    let at = -1
+    const suggest = (area) => {
+      const before = area.value.slice(0, area.selectionStart)
+      const m = /(?:^|\s)@([^\s@]*(?: [^\s@]*)?)$/.exec(before)
+      const q = m ? foldEach(m[1]) : null
+      found = q === null ? [] : (state.people[project] || []).filter((p) => foldEach(p.name).split(/\s+/).some((w, i, all) => all.slice(i).join(' ').startsWith(q))).slice(0, 6)
+      at = m ? before.length - m[1].length - 1 : -1
+      cur = Math.min(cur, Math.max(found.length - 1, 0))
+      const opening = list.hidden && found.length
+      list.hidden = !found.length
+      list.replaceChildren(
+        ...found.map((p, i) =>
+          h(
+            'button',
+            { class: `mention-item${i === cur ? ' on' : ''}`, role: 'option', tabindex: '-1', onmousedown: (e) => (e.preventDefault(), pick(area, p)) },
+            h('span', { class: 'who sm' }, state.avatars[p.avatar] ? h('img', { src: state.avatars[p.avatar], alt: '' }) : initials(p.name)),
+            p.name,
+          ),
+        ),
+      )
+      if (opening) list.scrollIntoView({ block: 'nearest' })
+    }
+    const pick = (area, p) => {
+      const head = `${area.value.slice(0, at)}@${p.name} `
+      area.value = head + area.value.slice(area.selectionStart)
+      area.setSelectionRange(head.length, head.length)
+      state.replyDraft = area.value
+      if (!state.replyMentions.some((m) => m.id === p.id)) state.replyMentions.push({ id: p.id, name: p.name })
+      button.disabled = false
+      found = []
+      list.hidden = true
+    }
     const button = h('button', { class: 'primary', disabled: sending || !state.replyDraft.trim(), onclick: go }, sending && h('span', { class: 'spin' }, '↻'), T.reply)
     return h(
       'div',
@@ -1609,8 +1660,27 @@ function thread(t) {
         oninput: (e) => {
           state.replyDraft = e.target.value
           button.disabled = !state.replyDraft.trim()
+          suggest(e.target)
         },
+        onblur: () => (list.hidden = true),
         onkeydown: (e) => {
+          if (found.length && !list.hidden) {
+            const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]
+            if (step) {
+              e.preventDefault()
+              cur = (cur + step + found.length) % found.length
+              return suggest(e.target)
+            }
+            if ((e.key === 'Enter' && !e.ctrlKey && !e.metaKey) || e.key === 'Tab') {
+              e.preventDefault()
+              return pick(e.target, found[cur])
+            }
+            if (e.key === 'Escape') {
+              e.preventDefault()
+              list.hidden = true
+              return
+            }
+          }
           if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
             e.preventDefault()
             go()
@@ -1618,6 +1688,7 @@ function thread(t) {
           if (e.key === 'Escape' && !sending) close()
         },
       }),
+      list,
       state.replyError && h('p', { class: 'bad' }, state.replyError),
       h('div', { class: 'cmt-box-foot' }, h('span', { class: 'faint mono' }, 'Ctrl+↵'), h('button', { class: 'ghost', disabled: sending, onclick: close }, T.cancel), button),
     )

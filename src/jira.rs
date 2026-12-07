@@ -390,7 +390,36 @@ pub fn ticket(issue: &Value, comments: Vec<Comment>, account: &str, site: &str) 
     }
 }
 
-pub fn doc(text: &str) -> Value {
+pub fn people(list: &Value) -> Vec<Value> {
+    list.as_array()
+        .into_iter()
+        .flatten()
+        .filter(|u| u["accountType"] == "atlassian" && u["active"] != false)
+        .map(|u| serde_json::json!({ "id": text(&u["accountId"]), "name": text(&u["displayName"]), "avatar": avatar(u) }))
+        .collect()
+}
+
+fn spans(line: &str, people: &[(String, String)], content: &mut Vec<Value>) {
+    let mut rest = line;
+    while !rest.is_empty() {
+        let next = people
+            .iter()
+            .filter(|(_, name)| !name.is_empty())
+            .filter_map(|(id, name)| rest.find(&format!("@{name}")).map(|at| (at, name.len(), id, name)))
+            .min_by_key(|&(at, len, _, _)| (at, std::cmp::Reverse(len)));
+        let Some((at, len, id, name)) = next else { break };
+        if at > 0 {
+            content.push(serde_json::json!({ "type": "text", "text": &rest[..at] }));
+        }
+        content.push(serde_json::json!({ "type": "mention", "attrs": { "id": id, "text": format!("@{name}") } }));
+        rest = &rest[at + 1 + len..];
+    }
+    if !rest.is_empty() {
+        content.push(serde_json::json!({ "type": "text", "text": rest }));
+    }
+}
+
+pub fn doc(text: &str, people: &[(String, String)]) -> Value {
     let paragraphs: Vec<Value> = text
         .trim()
         .split("\n\n")
@@ -401,9 +430,7 @@ pub fn doc(text: &str) -> Value {
                 if i > 0 {
                     content.push(serde_json::json!({ "type": "hardBreak" }));
                 }
-                if !line.is_empty() {
-                    content.push(serde_json::json!({ "type": "text", "text": line }));
-                }
+                spans(line, people, &mut content);
             }
             serde_json::json!({ "type": "paragraph", "content": content })
         })
@@ -1184,7 +1211,7 @@ mod tests {
 
     #[test]
     fn reply_text_becomes_paragraphs_with_breaks() {
-        let d = doc("  First line\nsecond\n\n\n\nNext  \n");
+        let d = doc("  First line\nsecond\n\n\n\nNext  \n", &[]);
         assert_eq!(
             d["content"],
             json!([
@@ -1193,5 +1220,26 @@ mod tests {
             ])
         );
         assert_eq!(adf(&d).trim(), "First line  \nsecond\n\nNext");
+    }
+
+    #[test]
+    fn reply_names_become_mentions() {
+        let named = [("a1".to_string(), "Bob".to_string()), ("a2".to_string(), "Bob Stone".to_string())];
+        let d = doc("@Bob Stone and @Bob, see @Nobody", &named);
+        assert_eq!(
+            d["content"][0]["content"],
+            json!([
+                { "type": "mention", "attrs": { "id": "a2", "text": "@Bob Stone" } },
+                { "type": "text", "text": " and " },
+                { "type": "mention", "attrs": { "id": "a1", "text": "@Bob" } },
+                { "type": "text", "text": ", see @Nobody" },
+            ])
+        );
+        let found = people(&json!([
+            { "accountId": "a1", "accountType": "atlassian", "active": true, "displayName": "Ada", "avatarUrls": { "48x48": "https://x/a" } },
+            { "accountId": "b", "accountType": "app", "displayName": "Bot" },
+            { "accountId": "c", "accountType": "atlassian", "active": false, "displayName": "Gone" },
+        ]));
+        assert_eq!(found, [json!({ "id": "a1", "name": "Ada", "avatar": "https://x/a" })]);
     }
 }
