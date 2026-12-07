@@ -62,6 +62,7 @@ const T = fr
       recent: '14 derniers jours',
       markAll: 'Tout marquer comme lu',
       markRead: 'Marquer comme lu, il reste ici jusqu’à votre départ',
+      markUnread: 'Marquer comme non lu',
       nothingNew: 'Rien de nouveau pour vous dans Jira.',
       nothingYet: 'Rien pour vous dans Jira ces 14 derniers jours.',
       caughtUp: 'Vous êtes à jour',
@@ -196,6 +197,7 @@ const T = fr
       recent: 'Last 14 days',
       markAll: 'Mark all as read',
       markRead: 'Mark as read, it stays here until you leave',
+      markUnread: 'Mark as unread',
       nothingNew: 'Nothing new for you in Jira.',
       nothingYet: 'Nothing for you in Jira over the last 14 days.',
       caughtUp: 'All caught up',
@@ -702,14 +704,14 @@ const ownEvents = () => (PAGE ? state.events : state.events.filter((e) => e.fold
 const unreadCount = () => ownEvents().filter((e) => e.unread).length
 const shownEvents = () => ownEvents().filter((e) => state.evFilter !== 'unread' || e.unread || state.seen.has(e.id))
 
-function markRead(list) {
-  const ids = list.filter((e) => e.unread).map((e) => e.id)
+function markRead(list, unread = false) {
+  const ids = list.filter((e) => e.unread !== unread).map((e) => e.id)
   if (!ids.length) return
   for (const e of list) {
-    e.unread = false
+    e.unread = unread
     state.seen.add(e.id)
   }
-  send('read', { ids })
+  send('read', { ids, unread })
 }
 
 function openEvent(e) {
@@ -769,7 +771,13 @@ function eventRow(g) {
       said && h('div', { class: 'bubble' }, h('div', { class: 'cl' }, chips(said.text, said.mentions))),
     ),
     h('span', { class: 'when' }, ago(g.at)),
-    g.unread && h('span', { class: 'acts' }, h('button', { class: 'icon', title: T.markRead, 'aria-label': T.markRead, onclick: stop(() => (markRead(g.list), render())) }, '✓')),
+    h(
+      'span',
+      { class: 'acts' },
+      g.unread
+        ? h('button', { class: 'icon', title: T.markRead, 'aria-label': T.markRead, onclick: stop(() => (markRead(g.list), render())) }, '✓')
+        : h('button', { class: 'icon', title: T.markUnread, 'aria-label': T.markUnread, onclick: stop(() => (markRead(g.list, true), render())) }, '●'),
+    ),
   )
 }
 

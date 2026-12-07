@@ -1714,7 +1714,7 @@ input[type='checkbox']:checked::after {
   display: flex;
 }
 
-.ev.unread:hover .when {
+.ev:hover .when {
   visibility: hidden;
 }
 
