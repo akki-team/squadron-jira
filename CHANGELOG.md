@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.1 · 2026-12-07
+
+- Replying to a reply no longer fails with "Jira answered 400": it goes into the comment's thread, and Jira's own message shows when Jira refuses
+
 ## 0.18.0 · 2026-12-07
 
 - Reply to a comment from the ticket: the ↩ button on a comment or a reply opens a box at the end of its thread

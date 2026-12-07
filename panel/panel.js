@@ -1587,7 +1587,7 @@ function thread(t) {
       if (!state.replyDraft.trim() || state.busy) return
       state.busy = 'reply'
       state.replyError = ''
-      send('reply', { account: t.account, key: t.key, parent: target.id, body: state.replyDraft })
+      send('reply', { account: t.account, key: t.key, parent: rootOf(target).id, body: state.replyDraft })
       refreshThread(t)
     }
     const close = () => {
