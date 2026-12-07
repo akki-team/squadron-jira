@@ -873,10 +873,13 @@ pub fn jira_error(status: u16, body: &str) -> String {
         _ => serde_json::from_str::<Value>(body)
             .ok()
             .and_then(|b| {
+                let errors = b["errors"].as_object().into_iter().flatten().map(|(_, m)| m);
                 b["errorMessages"]
-                    .as_array()?
-                    .first()?
-                    .as_str()
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .chain(errors)
+                    .find_map(Value::as_str)
                     .map(|m| format!("Jira: {m}"))
             })
             .unwrap_or_else(|| format!("Jira answered {status}.")),
@@ -1198,6 +1201,10 @@ mod tests {
         assert_eq!(
             jira_error(400, r#"{"errorMessages":["Bad JQL"]}"#),
             "Jira: Bad JQL"
+        );
+        assert_eq!(
+            jira_error(400, r#"{"errorMessages":[],"errors":{"parentId":"Bad parent"}}"#),
+            "Jira: Bad parent"
         );
         assert_eq!(jira_error(500, ""), "Jira answered 500.");
     }

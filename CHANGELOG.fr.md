@@ -1,5 +1,9 @@
 # Journal des modifications
 
+## 0.18.1 · 2026-12-07
+
+- Répondre à une réponse n’échoue plus avec « Jira answered 400 » : elle va dans le fil du commentaire, et le message de Jira s’affiche quand Jira refuse
+
 ## 0.18.0 · 2026-12-07
 
 - Répondre à un commentaire depuis le ticket : le bouton ↩ d’un commentaire ou d’une réponse ouvre une zone à la fin de son fil

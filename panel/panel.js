@@ -1602,7 +1602,7 @@ function thread(t) {
       state.busy = 'reply'
       state.replyError = ''
       const mentions = state.replyMentions.filter((m) => state.replyDraft.includes(`@${m.name}`))
-      send('reply', { account: t.account, key: t.key, parent: target.id, body: state.replyDraft, mentions })
+      send('reply', { account: t.account, key: t.key, parent: rootOf(target).id, body: state.replyDraft, mentions })
       refreshThread(t)
     }
     const close = () => {
