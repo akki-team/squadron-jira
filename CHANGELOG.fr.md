@@ -1,5 +1,9 @@
 # Journal des modifications
 
+## 0.17.0 · 2026-12-07
+
+- Une option des réglages désactive le critère de fin que Haiku écrit pour un nouvel agent et dans En faire une consigne
+
 ## 0.16.0 · 2026-12-04
 
 - La liste Pour vous se lit comme un fil par jour : la photo de la personne, des badges Assigné, Mentionné et Commentaire, la clé du ticket en bleu Jira et le commentaire dans une bulle, et les événements d’une même personne sur un même ticket à quelques minutes d’écart sont réunis

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.17.0 · 2026-12-07
+
+- An option in the settings turns off the Done when that Haiku writes for a new agent and in Turn into an instruction
+
 ## 0.16.0 · 2026-12-04
 
 - The For you list reads as a timeline by day: the person's photo, Assigned, Mentioned and Commented badges, the ticket key in Jira blue and the comment in a bubble, with the events of one person on one ticket a few minutes apart shown together

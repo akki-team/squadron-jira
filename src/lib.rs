@@ -484,14 +484,16 @@ fn brief(dir: &str, context: &str) -> Result<(String, String), String> {
     .map(|a| a.to_string())
     .collect();
     let out = host::exec_input("claude", &args, Some(dir), context)?;
-    jira::brief(&out.stdout).ok_or_else(|| {
+    let (prompt, goal) = jira::brief(&out.stdout).ok_or_else(|| {
         let err = out.stderr.trim();
         if err.is_empty() {
-            "Haiku did not answer.".into()
+            "Haiku did not answer.".to_string()
         } else {
             err.to_string()
         }
-    })
+    })?;
+    let goal = if inbox::options()["goal"].as_bool().unwrap_or(true) { goal } else { String::new() };
+    Ok((prompt, goal))
 }
 
 #[derive(Serialize, Deserialize)]
@@ -571,12 +573,17 @@ fn prepare(id: &str, chosen: &[String]) {
         Ok(found) => {
             let context = jira::context_with(&found, chosen);
             match brief(&d.dir, &context) {
-                Ok((text, goal)) => json!({
-                    "text": text,
-                    "goal": goal,
-                    "context": context,
-                    "status": { "state": "done", "text": words("Instructions prepared by Haiku", "Consigne préparée par Haiku") },
-                }),
+                Ok((text, goal)) => {
+                    let mut update = json!({
+                        "text": text,
+                        "context": context,
+                        "status": { "state": "done", "text": words("Instructions prepared by Haiku", "Consigne préparée par Haiku") },
+                    });
+                    if !goal.is_empty() {
+                        update["goal"] = json!(goal);
+                    }
+                    update
+                }
                 Err(e) => json!({ "context": context, "status": { "state": "error", "text": e } }),
             }
         }
