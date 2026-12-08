@@ -1,8 +1,8 @@
 {
   "id": "jira",
-  "version": "0.22.0",
+  "version": "0.23.0",
   "api": 1,
-  "squadron": ">=0.75.0",
+  "squadron": ">=0.84.0",
   "name": { "en": "Jira", "fr": "Jira" },
   "description": {
     "en": "The open sprint of your Jira projects next to your agents, and what happens to you in Jira: read a ticket, send it to an agent or turn it into an instruction",
@@ -107,23 +107,6 @@
           "hint": { "en": "Of the tickets you are assigned to, reported or watch", "fr": "Des tickets qui vous sont assignés, que vous avez créés ou que vous suivez" },
           "kind": "toggle",
           "default": false
-        },
-        {
-          "id": "overview",
-          "label": { "en": "Show in the Overview", "fr": "Afficher dans la vue d’ensemble" },
-          "hint": {
-            "en": "A row at the top of the Overview, and a count on its tab and on the project’s tab",
-            "fr": "Une ligne en haut de la vue d’ensemble, et un compteur sur son onglet et sur celui du projet"
-          },
-          "kind": "toggle",
-          "default": true
-        },
-        {
-          "id": "notify",
-          "label": { "en": "System notification", "fr": "Notification système" },
-          "hint": { "en": "For mentions and assignments", "fr": "Pour les mentions et les assignations" },
-          "kind": "toggle",
-          "default": true
         },
         {
           "id": "goal",

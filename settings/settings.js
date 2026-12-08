@@ -33,6 +33,7 @@ const T = fr
       same: 'Comme les options générales',
       changed: (n) => `${n} surcharge${n > 1 ? 's' : ''}`,
       general: (on) => `${on ? 'Activé' : 'Désactivé'} · général`,
+      squadron: 'Activé · Où elle s’affiche',
       on: 'Activé',
       off: 'Désactivé',
       noProject: 'Aucun projet Squadron.',
@@ -75,6 +76,7 @@ const T = fr
       same: 'Same as general',
       changed: (n) => `${n} override${n > 1 ? 's' : ''}`,
       general: (on) => `${on ? 'On' : 'Off'} · general`,
+      squadron: 'On · Where it shows',
       on: 'On',
       off: 'Off',
       noProject: 'No Squadron project.',
@@ -87,6 +89,7 @@ const T = fr
 
 const IDS = ['assigned', 'comments', 'mentions', 'status', 'overview', 'notify']
 const DEFAULTS = { assigned: true, comments: true, mentions: true, status: false, overview: true, notify: true }
+const PLACES = ['overview', 'notify']
 const state = { projects: [], sites: [], options: {}, hidden: [], jira: {}, mentions: {}, error: '', loaded: false }
 const ui = { s: '', open: null, q: '', more: false, opened: new Set(), fold: false, pinned: new Set(), focus: null }
 
@@ -123,7 +126,7 @@ const hl = (text, s) => {
   return i < 0 ? text : [text.slice(0, i), h('mark', {}, text.slice(i, i + s.length)), text.slice(i + s.length)]
 }
 const home = (path) => path.replace(/\/+$/, '').replace(/^\/(home|Users)\/[^/]+/, '~')
-const parent = (folder) => folder.replace(/\/+$/, '').replace(/\/[^/]+$/, '')
+const dirOf = (folder) => folder.replace(/\/+$/, '').replace(/\/[^/]+$/, '')
 const colorOf = (p) => (/^#[0-9a-f]{6}$/i.test(p.color || '') ? p.color : '')
 const dot = (p) => h('span', { class: 'dot', style: colorOf(p) ? `background:${colorOf(p)}` : null })
 const siteOf = (id) => state.sites.find((s) => s.id === id)?.site || ''
@@ -145,7 +148,7 @@ function setOverride(p, id, value) {
   render()
 }
 
-const general = (id) => (typeof state.options[id] === 'boolean' ? state.options[id] : DEFAULTS[id])
+const general = (id) => (PLACES.includes(id) ? true : typeof state.options[id] === 'boolean' ? state.options[id] : DEFAULTS[id])
 
 function optionRow(p, id) {
   const set = id in p.overrides
@@ -155,7 +158,7 @@ function optionRow(p, id) {
     { class: `ovr${set ? ' set' : ''}` },
     h('span', { class: 'lbl' }, T.labels[id]),
     h('span', { class: 'cell' }, h('input', { type: 'checkbox', class: 'chk', checked: set, title: T.overrideHint, 'aria-label': `${T.override} · ${T.labels[id]}`, onchange: (e) => setOverride(p, id, e.target.checked ? general(id) : null) })),
-    h('span', { class: 'val' }, h('input', { type: 'checkbox', class: 'sw', role: 'switch', checked: on, 'aria-label': T.labels[id], onchange: (e) => setOverride(p, id, e.target.checked) }), h('small', {}, set ? (on ? T.on : T.off) : T.general(on))),
+    h('span', { class: 'val' }, h('input', { type: 'checkbox', class: 'sw', role: 'switch', checked: on, 'aria-label': T.labels[id], onchange: (e) => setOverride(p, id, e.target.checked) }), h('small', {}, set ? (on ? T.on : T.off) : PLACES.includes(id) ? T.squadron : T.general(on))),
   )
 }
 
@@ -235,8 +238,8 @@ function jiraGroups(p) {
 function projectGroups(j) {
   return (q) => {
     const left = state.projects.filter((p) => !p.sources.some((x) => same(x, j)) && (!q || has(q, p.name, p.folder)))
-    return [...new Set(left.map((p) => parent(p.folder)))].map((d) => {
-      const inDir = left.filter((p) => parent(p.folder) === d)
+    return [...new Set(left.map((p) => dirOf(p.folder)))].map((d) => {
+      const inDir = left.filter((p) => dirOf(p.folder) === d)
       return {
         title: d.split('/').pop(),
         sub: home(d),

@@ -9,6 +9,12 @@ const FRESH_MS: u64 = 86_400_000;
 pub const SET: [&str; 6] = [
     "assigned", "comments", "mentions", "status", "overview", "notify",
 ];
+const PLACES: [&str; 2] = ["overview", "notify"];
+
+fn shown_in(opts: &Value, ov: &Overrides, folder: Option<&str>, option: &str) -> bool {
+    let general = if PLACES.contains(&option) { &Value::Null } else { opts };
+    events::resolve(general, ov, folder, option)
+}
 
 fn load<T: serde::de::DeserializeOwned + Default>(key: &str) -> T {
     host::state_get(key)
@@ -223,7 +229,7 @@ fn notify(fresh: &[Event], opts: &Value, ov: &Overrides) {
     let loud: Vec<&Event> = fresh
         .iter()
         .filter(|e| matches!(e.kind.as_str(), "mention" | "assigned"))
-        .filter(|e| events::resolve(opts, ov, folder_of(&e.account, &e.key).as_deref(), "notify"))
+        .filter(|e| shown_in(opts, ov, folder_of(&e.account, &e.key).as_deref(), "notify"))
         .collect();
     if loud.len() >= 3 {
         host::notify(
@@ -285,10 +291,17 @@ pub fn publish() {
     let (opts, ov) = (options(), overrides());
     let list = saved();
     let unread: Vec<&Event> = list.iter().filter(|e| e.unread).collect();
-    let shown: Vec<(&Event, Option<String>)> = unread
+    let placed: Vec<(&Event, Option<String>)> = unread
         .iter()
         .map(|e| (*e, folder_of(&e.account, &e.key)))
-        .filter(|(_, f)| events::resolve(&opts, &ov, f.as_deref(), "overview"))
+        .collect();
+    for f in linked() {
+        let n = placed.iter().filter(|(_, g)| g.as_deref() == Some(f.as_str())).count();
+        host::set_project_badge("sprint", &f, (n > 0).then(|| n.to_string()).as_deref());
+    }
+    let shown: Vec<(&Event, Option<String>)> = placed
+        .into_iter()
+        .filter(|(_, f)| shown_in(&opts, &ov, f.as_deref(), "overview"))
         .collect();
     if shown.is_empty() {
         waited(host::set_waiting(PAGE, 0, None, None));
@@ -354,4 +367,21 @@ pub fn settings() -> Value {
         "sites": host::accounts().iter().map(|a| json!({ "id": a.id, "site": field(a, "site"), "on": !skip.contains(&a.id) })).collect::<Vec<_>>(),
         "hidden": host::item_hidden_projects("sprint").unwrap_or_default(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn places_ignore_an_old_general_off_but_keep_project_overrides() {
+        let opts = json!({ "overview": false, "notify": false, "status": false });
+        let mut ov = Overrides::new();
+        ov.insert("/web".into(), BTreeMap::from([("notify".to_string(), false)]));
+        assert!(shown_in(&opts, &ov, None, "overview"));
+        assert!(shown_in(&opts, &ov, Some("/pay"), "notify"));
+        assert!(!shown_in(&opts, &ov, Some("/web"), "notify"));
+        assert!(!shown_in(&opts, &ov, Some("/pay"), "status"));
+    }
 }
