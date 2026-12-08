@@ -1,6 +1,6 @@
 {
   "id": "jira",
-  "version": "0.23.0",
+  "version": "0.24.0",
   "api": 1,
   "squadron": ">=0.84.0",
   "name": { "en": "Jira", "fr": "Jira" },
@@ -42,6 +42,7 @@
         "hint": { "en": "The open sprint of this project", "fr": "Le sprint en cours de ce projet" },
         "icon": "logo",
         "words": ["jira", "sprint", "ticket"],
+        "projects": "opt-in",
         "action": { "panel.open": "main" }
       },
       {

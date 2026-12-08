@@ -1,5 +1,10 @@
 # Journal des modifications
 
+## 0.24.0 · 2026-12-08
+
+- Le bouton Jira n’apparaît que dans les projets liés à un projet Jira, nouveaux projets compris, sans rien masquer à la main
+- Les boutons Masquer Jira quittent le panneau et la page de réglages : retirez le dernier projet Jira d’un projet pour enlever son bouton
+
 ## 0.23.0 · 2026-12-08
 
 - Afficher dans la vue d’ensemble et Notification système quittent les options générales : Squadron les règle désormais dans Réglages › Extensions › Jira › « Où elle s’affiche ». Un « désactivé » général que vous aviez choisi n’est pas repris : désactivez de nouveau cet endroit là-bas

@@ -688,13 +688,26 @@ fn check(account: &Account) -> Result<String, String> {
     .to_string())
 }
 
+fn place_button() {
+    for t in host::project_tabs().unwrap_or_default() {
+        let on = !sources(&t.dir).is_empty();
+        if on != inbox::linked().contains(&t.dir) {
+            inbox::link(&t.dir, on);
+        }
+    }
+    let _ = host::set_item_projects("sprint", &inbox::linked());
+}
+
 fn save_sources(folder: &str, list: &Value) -> Result<Vec<Source>, String> {
     let list: Vec<Source> = serde_json::from_value(list.clone()).map_err(|e| e.to_string())?;
     let list: Vec<Source> = list.into_iter().filter(|s| jira::project_key(&s.key)).collect();
     let saved = serde_json::to_string(&list).map_err(|e| e.to_string())?;
     host::state_set(&format!("sources:{folder}"), (!list.is_empty()).then_some(saved.as_str()));
     inbox::link(folder, !list.is_empty());
-    let _ = host::set_project_item_hidden("sprint", folder, list.is_empty());
+    if !list.is_empty() {
+        let _ = host::set_project_item_hidden("sprint", folder, false);
+    }
+    place_button();
     inbox::publish();
     post(json!({ "type": "changed", "to": "*" }));
     host::panel_post(inbox::PAGE, &json!({ "type": "changed", "to": "*" }).to_string());
@@ -808,10 +821,10 @@ fn settings_answer(message: &Value) -> Value {
             }
         }
         "mentions" => return json!({ "type": "mentions", "folder": message["folder"], "mentions": mentions(&jira::text(&message["folder"])) }),
-        "show" | "hide" => {
+        "show" => {
             let folders: Vec<String> = message["folders"].as_array().into_iter().flatten().map(jira::text).collect();
             for f in folders {
-                if let Err(e) = host::set_project_item_hidden("sprint", &f, message["type"] == "hide") {
+                if let Err(e) = host::set_project_item_hidden("sprint", &f, false) {
                     return json!({ "type": "error", "for": "visibility", "message": e });
                 }
             }
@@ -840,10 +853,7 @@ fn answer(to: &str, kind: &str, agent: &Agent, message: &Value) -> Result<Value,
     let text = |k: &str| message[k].as_str().unwrap_or_default().to_string();
     Ok(match kind {
         "ready" => {
-            let linked = !sources(&agent.project).is_empty();
-            if linked != inbox::linked().contains(&agent.project) {
-                inbox::link(&agent.project, linked);
-            }
+            place_button();
             if let Some(p) = host::state_get("pending").and_then(|s| serde_json::from_str::<Value>(&s).ok()) {
                 host::state_set("pending", None);
                 if p["agent"] == agent.id.as_str() && now().saturating_sub(p["at"].as_u64().unwrap_or(0)) < 20_000
@@ -976,10 +986,6 @@ fn answer(to: &str, kind: &str, agent: &Agent, message: &Value) -> Result<Value,
             json!({ "type": "projects", "account": text("account"), "projects": found, "mentions": mentions(&agent.dir) })
         }
         "sources" => json!({ "type": "sources", "sources": save_sources(&agent.project, &message["sources"])? }),
-        "hide" => {
-            host::set_project_item_hidden("sprint", &agent.project, true)?;
-            json!({ "type": "hidden" })
-        }
         _ => return Err(format!("Unknown request {kind}.")),
     })
     .map(|mut v| {
@@ -1005,6 +1011,7 @@ impl Extension for Jira {
     fn on_event(name: String, agent: Option<Agent>, data: String) {
         match name.as_str() {
             "started" => {
+                place_button();
                 inbox::publish();
                 host::set_timer(10);
             }

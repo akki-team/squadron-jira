@@ -30,9 +30,9 @@ Squadron checks your Jira sites every 2 minutes for what concerns you: a ticket 
 
 Where these show is chosen in Settings › Extensions › Jira › **Where it shows**, for every project at once.
 
-A project that does not use Jira can drop the button: **Hide Jira for this project** at the bottom of the panel's Jira projects page (⚙), or on its welcome screen.
+The Jira button shows only in the projects linked to a Jira project: link one in Settings › Extensions › Jira, and remove its last Jira project to take the button away.
 
-In Settings › Extensions › Jira, the options choose what to follow and how often to check. Under them, **Projects with Jira** lists each linked Squadron project with its Jira projects: add one with **Add a Jira project…**, remove it with ×, and override any option under **Same as general**, including **Show in the Overview** and **System notification** to turn them off in that project only. Only these projects show the Jira button. The search at the top finds a Jira project by key or name and shows it in the Squadron projects you pick, a whole folder with **Add all**. **Without Jira** lists the other projects, with **Hide the Jira button** for those that still show it. Each Jira site can be left out.
+In Settings › Extensions › Jira, the options choose what to follow and how often to check. Under them, **Projects with Jira** lists each linked Squadron project with its Jira projects: add one with **Add a Jira project…**, remove it with ×, and override any option under **Same as general**, including **Show in the Overview** and **System notification** to turn them off in that project only. Only these projects show the Jira button. The search at the top finds a Jira project by key or name and shows it in the Squadron projects you pick, a whole folder with **Add all**. **Without Jira** lists the other projects, which have no Jira button. Each Jira site can be left out.
 
 Agents get four tools:
 
@@ -47,7 +47,7 @@ Agents get four tools:
 - `git`, with any arguments: reads the last commits and the branches to suggest Jira projects;
 - HTTPS requests to `api.media.atlassian.com`, where Jira sends attachments. The Jira sites you add need no permission;
 - HTTPS requests to `secure.gravatar.com` and `avatar-management--avatars.us-west-2.prod.public.atl-paas.net`, where Jira keeps people's photos, shown next to comments, the assignee and the reporter;
-- `agents: read` and `agents: activity`: the open agents of the project for **Send to this agent ▾**, and the state, the branch and the archive of the agents launched from a ticket, for the **Agent ▾** menu, and hides or shows the Jira button of one project;
+- `agents: read` and `agents: activity`: the open agents of the project for **Send to this agent ▾**, and the state, the branch and the archive of the agents launched from a ticket, for the **Agent ▾** menu, and names the projects that show the Jira button;
 - `agents: show`: brings the agent you pick in those menus on screen.
 
 The API token stays in the system keyring. Squadron adds it to the requests to its own site, and the extension never reads it.
