@@ -101,6 +101,9 @@ const T = fr
       moreReplies: (n) => `${n} autre${n > 1 ? 's' : ''} réponse${n > 1 ? 's' : ''}`,
       fold: 'Replier',
       reply: 'Répondre',
+      apply: 'Appliquer',
+      unlink: 'Retirer le lien',
+      tools: { bold: 'Gras', italic: 'Italique', strike: 'Barré', code: 'Code', link: 'Lien (Ctrl+K)', bullets: 'Liste à puces', numbers: 'Liste numérotée', quote: 'Citation', block: 'Bloc de code' },
       replyTo: (n) => `Répondre à ${n}`,
       moreFields: (n) => `${n} autre${n > 1 ? 's' : ''} champ${n > 1 ? 's' : ''}`,
       fewerFields: 'Moins de champs',
@@ -238,6 +241,9 @@ const T = fr
       moreReplies: (n) => `${n} more repl${n > 1 ? 'ies' : 'y'}`,
       fold: 'Fold',
       reply: 'Reply',
+      apply: 'Apply',
+      unlink: 'Remove link',
+      tools: { bold: 'Bold', italic: 'Italic', strike: 'Strikethrough', code: 'Code', link: 'Link (Ctrl+K)', bullets: 'Bulleted list', numbers: 'Numbered list', quote: 'Quote', block: 'Code block' },
       replyTo: (n) => `Reply to ${n}`,
       moreFields: (n) => `${n} more field${n > 1 ? 's' : ''}`,
       fewerFields: 'Fewer fields',
@@ -305,7 +311,6 @@ const state = {
   replyTo: null,
   replyDraft: '',
   replyError: '',
-  replyMentions: [],
   people: {},
   allFields: false,
   avatars: {},
@@ -536,7 +541,6 @@ function openTicket(account, key) {
   state.replyTo = null
   state.replyDraft = ''
   state.replyError = ''
-  state.replyMentions = []
   state.allFields = false
   state.error = ''
   state.note = ''
@@ -622,8 +626,7 @@ squadron.on((msg) => {
       if (state.view !== 'ticket' || state.ticket?.key !== msg.ticket.key) return render()
       state.replyTo = null
       state.replyDraft = ''
-      state.replyMentions = []
-    // falls through
+        // falls through
     case 'ticket':
       state.ticket = msg.ticket
       for (const f of msg.ticket.attachments) if (f.mime.startsWith('image/') && !state.thumbs[f.id]) send('thumb', { account: msg.ticket.account, id: f.id })
@@ -1496,18 +1499,21 @@ function inlineSyntax() {
   if (inlineFor === names) return inlineRe
   const at = [...names].sort((a, b) => b.length - a.length).map(escapeRe)
   inlineFor = names
-  inlineRe = new RegExp(`(\\*\\*[^*]+\\*\\*|\`[^\`]+\`|~~[^~]+~~|(?<![\\w*])\\*(?=\\S)[^*\\n]+?\\*(?![\\w*])|(?<!\\w)_(?=\\S)[^_\\n]+?_(?!\\w)${at.length ? `|@(?:${at.join('|')})` : ''})`)
+  inlineRe = new RegExp(`(\\[[^\\]\\n]+\\]\\(https?:\\/\\/[^)\\s]+\\)|https?:\\/\\/[^\\s<>]*[^\\s<>.,;:!?'")\\]]|\\*\\*[^*]+\\*\\*|\`[^\`]+\`|~~[^~]+~~|(?<![\\w*])\\*(?=\\S)[^*\\n]+?\\*(?![\\w*])|(?<!\\w)_(?=\\S)[^_\\n]+?_(?!\\w)${at.length ? `|@(?:${at.join('|')})` : ''})`)
   return inlineRe
 }
 
 function inline(line) {
   return line.split(inlineSyntax()).map((part, i) => {
     if (i % 2 === 0) return part
-    if (part.startsWith('**')) return h('strong', {}, part.slice(2, -2))
+    const link = part.match(/^\[(.+)\]\((https?:\/\/[^)\s]+)\)$/)
+    if (link) return h('a', { href: link[2], title: link[2] }, inline(link[1]))
+    if (part.startsWith('http')) return h('a', { href: part }, part)
+    if (part.startsWith('**')) return h('strong', {}, inline(part.slice(2, -2)))
     if (part.startsWith('`')) return h('code', {}, part.slice(1, -1))
-    if (part.startsWith('~~')) return h('s', {}, part.slice(2, -2))
-    if (part.startsWith('*')) return h('strong', {}, part.slice(1, -1).trim())
-    if (part.startsWith('_')) return h('em', {}, part.slice(1, -1))
+    if (part.startsWith('~~')) return h('s', {}, inline(part.slice(2, -2)))
+    if (part.startsWith('*')) return h('strong', {}, inline(part.slice(1, -1).trim()))
+    if (part.startsWith('_')) return h('em', {}, inline(part.slice(1, -1)))
     return h('span', { class: 'at' }, part)
   })
 }
@@ -1526,23 +1532,98 @@ function picture(f) {
   return src ? h('img', { class: 'picture', src, alt: f.name, title: f.name, onclick: open }) : h('button', { class: 'picture-wait', onclick: open }, f.name)
 }
 
-function rich(text) {
+const FENCE = /^\s*```/
+const HEADING = /^#{1,6}\s+(.*)$/
+const RULE = /^\s*(-{3,}|\*{3,}|_{3,})\s*$/
+const QUOTE = /^\s*>/
+const ROW = /^\s*\|.*\|\s*$/
+const ITEM = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/
+const opens = (l) => FENCE.test(l) || HEADING.test(l) || RULE.test(l) || QUOTE.test(l) || ROW.test(l) || ITEM.test(l)
+
+function cells(row) {
+  return row
+    .trim()
+    .slice(1, -1)
+    .split(/(?<!\\)\|/)
+    .map((c) => inline(c.trim().replace(/\\\|/g, '|')))
+}
+
+function table(rows) {
+  const head = rows.length > 1 && /^\s*\|(\s*:?-+:?\s*\|)+\s*$/.test(rows[1])
   return h(
     'div',
-    { class: 'rich' },
-    text.split(/\n{2,}/).map((block) => {
-      const heading = block.match(/^#{1,6} (.*)$/)
-      if (heading && !block.includes('\n')) return h('p', { class: 'heading' }, inline(heading[1]))
-      return h(
-        'p',
-        {},
-        block.split('\n').map((line, i) => {
-          const f = pictureOf(line)
-          return [i && !f ? h('br') : null, f ? picture(f) : inline(line)]
-        }),
-      )
-    }),
+    { class: 'table' },
+    h('table', {}, head && h('thead', {}, h('tr', {}, cells(rows[0]).map((c) => h('th', {}, c)))), h('tbody', {}, rows.slice(head ? 2 : 0).map((r) => h('tr', {}, cells(r).map((c) => h('td', {}, c)))))),
   )
+}
+
+function list(lines, i, out) {
+  const first = lines[i].match(ITEM)
+  const base = first[1].length
+  const ordered = /\d/.test(first[2])
+  const items = []
+  while (i < lines.length) {
+    const m = lines[i].match(ITEM)
+    if (!m || m[1].length !== base || /\d/.test(m[2]) !== ordered) break
+    const width = m[0].length - m[3].length
+    const body = [m[3]]
+    for (i++; i < lines.length && lines[i].trim() && lines[i].match(/^\s*/)[0].length > base; i++) body.push(lines[i].slice(Math.min(width, lines[i].match(/^\s*/)[0].length)))
+    const task = body[0].match(/^\[([ xX])\]\s+(.*)$/)
+    if (task) body[0] = task[2]
+    items.push(h('li', { class: task ? 'task' : null }, task && h('input', { type: 'checkbox', disabled: true, checked: task[1] !== ' ' }), blocks(body)))
+  }
+  out.push(h(ordered ? 'ol' : 'ul', { start: ordered && parseInt(first[2], 10) !== 1 ? parseInt(first[2], 10) : null }, items))
+  return i
+}
+
+function blocks(lines) {
+  const out = []
+  let i = 0
+  while (i < lines.length) {
+    const line = lines[i]
+    if (!line.trim()) {
+      i++
+    } else if (FENCE.test(line)) {
+      const end = lines.findIndex((l, j) => j > i && /^\s*```\s*$/.test(l))
+      const stop = end < 0 ? lines.length : end
+      out.push(h('pre', {}, h('code', {}, lines.slice(i + 1, stop).join('\n'))))
+      i = stop + 1
+    } else if (HEADING.test(line)) {
+      out.push(h('p', { class: 'heading' }, inline(line.match(HEADING)[1])))
+      i++
+    } else if (RULE.test(line)) {
+      out.push(h('hr'))
+      i++
+    } else if (QUOTE.test(line)) {
+      const quoted = []
+      while (i < lines.length && QUOTE.test(lines[i])) quoted.push(lines[i++].replace(/^\s*> ?/, ''))
+      out.push(h('blockquote', {}, blocks(quoted)))
+    } else if (ROW.test(line)) {
+      const rows = []
+      while (i < lines.length && ROW.test(lines[i])) rows.push(lines[i++])
+      out.push(table(rows))
+    } else if (ITEM.test(line)) {
+      i = list(lines, i, out)
+    } else {
+      const para = [lines[i++]]
+      while (i < lines.length && lines[i].trim() && !opens(lines[i])) para.push(lines[i++])
+      out.push(
+        h(
+          'p',
+          {},
+          para.map((l, j) => {
+            const f = pictureOf(l)
+            return [j && !f ? h('br') : null, f ? picture(f) : inline(l.trimEnd())]
+          }),
+        ),
+      )
+    }
+  }
+  return out
+}
+
+function rich(text) {
+  return h('div', { class: 'rich' }, blocks(text.split('\n')))
 }
 
 function mark(root, q) {
@@ -1588,8 +1669,7 @@ function thread(t) {
     state.replyTo = c.id
     state.replyDraft = ''
     state.replyError = ''
-    state.replyMentions = []
-    if (!(project in state.people)) {
+      if (!(project in state.people)) {
       state.people[project] = null
       send('people', { account: t.account, key: t.key })
     }
@@ -1597,32 +1677,43 @@ function thread(t) {
   }
   const box = (root) => {
     const sending = state.busy === 'reply'
+    const editor = h('div', { class: 'rte', contenteditable: sending ? 'false' : 'true', role: 'textbox', 'aria-multiline': 'true', 'data-placeholder': `${T.replyTo(target.author || '?')}…` })
+    editor.innerHTML = state.replyDraft || '<p><br></p>'
+    const filled = () => !!editor.textContent.replace(/​/g, '').trim() || !!editor.querySelector('[data-id]')
     const go = () => {
-      if (!state.replyDraft.trim() || state.busy) return
+      const body = { type: 'doc', version: 1, content: adfBlocks(editor) }
+      if (!body.content.length || state.busy) return
       state.busy = 'reply'
       state.replyError = ''
-      const mentions = state.replyMentions.filter((m) => state.replyDraft.includes(`@${m.name}`))
-      send('reply', { account: t.account, key: t.key, parent: rootOf(target).id, body: state.replyDraft, mentions })
+      send('reply', { account: t.account, key: t.key, parent: rootOf(target).id, body })
       refreshThread(t)
     }
     const close = () => {
       state.replyTo = null
       state.replyDraft = ''
       state.replyError = ''
-      state.replyMentions = []
       refreshThread(t)
+    }
+    const changed = () => {
+      state.replyDraft = editor.innerHTML
+      editor.classList.toggle('blank', !filled())
+      button.disabled = !filled()
+      syncTools()
     }
     const flat = target.body.replace(/\s+/g, ' ')
     const list = h('div', { class: 'mention-list', role: 'listbox', hidden: true })
     let found = []
     let cur = 0
-    let at = -1
-    const suggest = (area) => {
-      const before = area.value.slice(0, area.selectionStart)
+    let at = null
+    const suggest = () => {
+      const sel = getSelection()
+      const r = sel.rangeCount && sel.isCollapsed && sel.getRangeAt(0)
+      const node = r && r.startContainer.nodeType === 3 && editor.contains(r.startContainer) && !r.startContainer.parentElement.closest('code, pre') ? r.startContainer : null
+      const before = node ? node.data.slice(0, r.startOffset) : ''
       const m = /(?:^|\s)@([^\s@]*(?: [^\s@]*)?)$/.exec(before)
       const q = m ? foldEach(m[1]) : null
       found = q === null ? [] : (state.people[project] || []).filter((p) => foldEach(p.name).split(/\s+/).some((w, i, all) => all.slice(i).join(' ').startsWith(q))).slice(0, 6)
-      at = m ? before.length - m[1].length - 1 : -1
+      at = m ? { node, from: before.length - m[1].length - 1, to: r.startOffset } : null
       cur = Math.min(cur, Math.max(found.length - 1, 0))
       const opening = list.hidden && found.length
       list.hidden = !found.length
@@ -1630,7 +1721,7 @@ function thread(t) {
         ...found.map((p, i) =>
           h(
             'button',
-            { class: `mention-item${i === cur ? ' on' : ''}`, role: 'option', tabindex: '-1', onmousedown: (e) => (e.preventDefault(), pick(area, p)) },
+            { class: `mention-item${i === cur ? ' on' : ''}`, role: 'option', tabindex: '-1', onmousedown: (e) => (e.preventDefault(), pick(p)) },
             h('span', { class: 'who sm' }, state.avatars[p.avatar] ? h('img', { src: state.avatars[p.avatar], alt: '' }) : initials(p.name)),
             p.name,
           ),
@@ -1638,58 +1729,137 @@ function thread(t) {
       )
       if (opening) list.scrollIntoView({ block: 'nearest' })
     }
-    const pick = (area, p) => {
-      const head = `${area.value.slice(0, at)}@${p.name} `
-      area.value = head + area.value.slice(area.selectionStart)
-      area.setSelectionRange(head.length, head.length)
-      state.replyDraft = area.value
-      grow(area)
-      if (!state.replyMentions.some((m) => m.id === p.id)) state.replyMentions.push({ id: p.id, name: p.name })
-      button.disabled = false
+    const pick = (p) => {
+      const r = document.createRange()
+      r.setStart(at.node, at.from)
+      r.setEnd(at.node, at.to)
+      r.deleteContents()
+      const space = document.createTextNode(' ')
+      r.insertNode(space)
+      r.insertNode(h('span', { class: 'at', contenteditable: 'false', 'data-id': p.id }, `@${p.name}`))
+      r.setStartAfter(space)
+      r.collapse(true)
+      getSelection().removeAllRanges()
+      getSelection().addRange(r)
       found = []
       list.hidden = true
+      changed()
     }
-    const button = h('button', { class: 'primary', disabled: sending || !state.replyDraft.trim(), onclick: go }, sending && h('span', { class: 'spin' }, '↻'), T.reply)
+    const run = (tool) => (e) => {
+      e.preventDefault()
+      if (sending) return
+      if (getSelection().rangeCount === 0 || !editor.contains(getSelection().anchorNode)) caretEnd(editor)
+      tool.run({ link })
+      changed()
+    }
+    let saved = null
+    const url = h('input', {
+      type: 'url',
+      placeholder: 'https://',
+      spellcheck: 'false',
+      onblur: () => (linkRow.hidden = true),
+      onkeydown: (e) => {
+        if (e.key === 'Enter') (e.preventDefault(), setLink(url.value))
+        if (e.key === 'Escape') (e.preventDefault(), e.stopPropagation(), restore())
+      },
+    })
+    const unlink = h('button', { type: 'button', class: 'ghost', onmousedown: (e) => (e.preventDefault(), setLink('')) }, T.unlink)
+    const linkRow = h('div', { class: 'rte-link', hidden: true }, url, unlink, h('button', { type: 'button', onmousedown: (e) => (e.preventDefault(), setLink(url.value)) }, T.apply))
+    const restore = () => {
+      editor.focus()
+      getSelection().removeAllRanges()
+      getSelection().addRange(saved)
+    }
+    function link() {
+      if (sending) return
+      if (getSelection().rangeCount === 0 || !editor.contains(getSelection().anchorNode)) caretEnd(editor)
+      saved = getSelection().getRangeAt(0).cloneRange()
+      const a = within('a')
+      url.value = a ? a.getAttribute('href') : ''
+      unlink.hidden = !a
+      linkRow.hidden = false
+      url.focus()
+      url.select()
+    }
+    const setLink = (raw) => {
+      raw = raw.trim()
+      const href = raw && (/^https?:\/\//i.test(raw) ? raw : `https://${raw}`)
+      restore()
+      const a = within('a')
+      if (a && href) a.setAttribute('href', href)
+      else if (a) a.replaceWith(...a.childNodes)
+      else if (href && !saved.collapsed) document.execCommand('createLink', false, href)
+      else if (href) {
+        const el = h('a', { href }, raw)
+        const out = document.createTextNode('\u200b')
+        saved.insertNode(el)
+        el.after(out)
+        getSelection().collapse(out, 1)
+      }
+      changed()
+    }
+    const tools = h(
+      'div',
+      { class: 'rte-tools', role: 'toolbar' },
+      TOOLS.map((tool, i) => [
+        i > 0 && TOOLS[i - 1].group !== tool.group && h('span', { class: 'rte-sep' }),
+        h('button', { type: 'button', class: 'rte-tool', 'data-tool': tool.id, title: T.tools[tool.id], 'aria-label': T.tools[tool.id], tabindex: '-1', disabled: sending, onmousedown: run(tool) }, tool.icon()),
+      ]),
+    )
+    Object.assign(editor, {
+      oninput: (e) => (e.inputType === 'insertText' && markdown(e.data), changed(), suggest()),
+      onfocus: () => document.execCommand('defaultParagraphSeparator', false, 'p'),
+      onblur: () => (list.hidden = true),
+      onpaste: (e) => {
+        e.preventDefault()
+        const text = e.clipboardData.getData('text/plain')
+        if (/^https?:\/\/\S+$/.test(text.trim()) && !getSelection().isCollapsed) document.execCommand('createLink', false, text.trim())
+        else document.execCommand('insertText', false, text)
+      },
+      onkeydown: (e) => {
+        if (found.length && !list.hidden) {
+          const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]
+          if (step) {
+            e.preventDefault()
+            cur = (cur + step + found.length) % found.length
+            return suggest()
+          }
+          if ((e.key === 'Enter' && !e.ctrlKey && !e.metaKey) || e.key === 'Tab') {
+            e.preventDefault()
+            return pick(found[cur])
+          }
+          if (e.key === 'Escape') {
+            e.preventDefault()
+            list.hidden = true
+            return
+          }
+        }
+        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+          e.preventDefault()
+          go()
+        }
+        if (e.key === 'k' && (e.ctrlKey || e.metaKey)) {
+          e.preventDefault()
+          link()
+        }
+        if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
+          const quote = within('blockquote')
+          const out = quote && !quote.textContent.trim() && document.execCommand('formatBlock', false, 'p')
+          if (out || markdown('\n')) {
+            e.preventDefault()
+            changed()
+          }
+        }
+        if (e.key === 'Escape' && !sending) close()
+      },
+    })
+    const button = h('button', { class: 'primary', disabled: sending || !filled(), onclick: go }, sending && h('span', { class: 'spin' }, '↻'), T.reply)
+    editor.classList.toggle('blank', !filled())
     return h(
       'div',
       { class: 'cmt-box' },
       target.id !== root.id && h('div', { class: 'cmt-quote', title: flat }, h('b', {}, `↳ ${target.author}`), ' ', flat.slice(0, 160)),
-      h('textarea', {
-        placeholder: `${T.replyTo(target.author || '?')}…`,
-        value: state.replyDraft,
-        disabled: sending,
-        oninput: (e) => {
-          state.replyDraft = e.target.value
-          button.disabled = !state.replyDraft.trim()
-          grow(e.target)
-          suggest(e.target)
-        },
-        onblur: () => (list.hidden = true),
-        onkeydown: (e) => {
-          if (found.length && !list.hidden) {
-            const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]
-            if (step) {
-              e.preventDefault()
-              cur = (cur + step + found.length) % found.length
-              return suggest(e.target)
-            }
-            if ((e.key === 'Enter' && !e.ctrlKey && !e.metaKey) || e.key === 'Tab') {
-              e.preventDefault()
-              return pick(e.target, found[cur])
-            }
-            if (e.key === 'Escape') {
-              e.preventDefault()
-              list.hidden = true
-              return
-            }
-          }
-          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-            e.preventDefault()
-            go()
-          }
-          if (e.key === 'Escape' && !sending) close()
-        },
-      }),
+      h('div', { class: `rte-field${sending ? ' off' : ''}` }, tools, linkRow, editor),
       list,
       state.replyError && h('p', { class: 'bad' }, state.replyError),
       h('div', { class: 'cmt-box-foot' }, h('span', { class: 'faint mono' }, 'Ctrl+↵'), h('button', { class: 'ghost', disabled: sending, onclick: close }, T.cancel), button),
@@ -1762,20 +1932,196 @@ function focusMatch(scroll) {
   if (scroll) marks[state.commentCur]?.scrollIntoView({ block: 'center', behavior: 'smooth' })
 }
 
-function grow(area) {
-  if (!area) return
-  area.style.height = 'auto'
-  area.style.height = `${area.scrollHeight + area.offsetHeight - area.clientHeight}px`
+const svg = (d) => {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  el.setAttribute('viewBox', '0 0 16 16')
+  el.innerHTML = d
+  return el
+}
+
+const within = (sel) => {
+  const n = getSelection().anchorNode
+  return (n?.nodeType === 3 ? n.parentElement : n)?.closest?.(`.rte ${sel}`)
+}
+
+const blockTool = (tag) => () => document.execCommand('formatBlock', false, within(tag) ? 'p' : tag)
+
+function codeTool() {
+  const sel = getSelection()
+  const r = sel.getRangeAt(0)
+  const code = within('code')
+  if (code && !within('pre')) {
+    if (!r.collapsed) return code.replaceWith(...code.childNodes)
+    const out = document.createTextNode('​')
+    code.after(out)
+    r.setStart(out, 1)
+  } else {
+    const el = h('code', {}, r.collapsed ? '​' : r.toString())
+    r.deleteContents()
+    r.insertNode(el)
+    r.setStart(el.firstChild, el.firstChild.length)
+  }
+  r.collapse(true)
+  sel.removeAllRanges()
+  sel.addRange(r)
+}
+
+const BLOCK_MD = [
+  [/^[-*+]\s$/, () => document.execCommand('insertUnorderedList')],
+  [/^1[.)]\s$/, () => document.execCommand('insertOrderedList')],
+  [/^>\s$/, () => document.execCommand('formatBlock', false, 'blockquote')],
+  [/^```\s?$/, () => document.execCommand('formatBlock', false, 'pre')],
+]
+
+const INLINE_MD = [
+  [/(?<!\*)\*\*([^*\s](?:[^*]*[^*\s])?)\*\*$/, 'b'],
+  [/(?<![\w_])__([^_\s](?:[^_]*[^_\s])?)__$/, 'b'],
+  [/(?<![\w*])\*([^*\s](?:[^*]*[^*\s])?)\*$/, 'i'],
+  [/(?<![\w_])_([^_\s](?:[^_]*[^_\s])?)_$/, 'i'],
+  [/(?<!~)~~([^~\s](?:[^~]*[^~\s])?)~~$/, 's'],
+  [/(?<!`)`([^`\s](?:[^`]*[^`\s])?)`$/, 'code'],
+]
+
+function markdown(typed) {
+  const sel = getSelection()
+  const node = sel.anchorNode
+  if (!typed || !sel.isCollapsed || node?.nodeType !== 3 || within('pre') || within('code')) return false
+  const end = sel.anchorOffset
+  const before = node.data.slice(0, end)
+  const select = (from, to) => {
+    const r = document.createRange()
+    r.setStart(node, from)
+    r.setEnd(node, to)
+    sel.removeAllRanges()
+    sel.addRange(r)
+  }
+  if (/\s/.test(typed)) {
+    const hit = BLOCK_MD.find(([re]) => re.test(before))
+    if (!hit || node.previousSibling || !/^(P|DIV)$/.test(node.parentElement.tagName)) return false
+    select(0, end)
+    document.execCommand('delete')
+    hit[1]()
+    return true
+  }
+  const hit = INLINE_MD.find(([re]) => re.test(before))
+  if (!hit) return false
+  const m = before.match(hit[0])
+  const el = h(hit[1], {}, m[1])
+  const out = document.createTextNode('\u200b')
+  select(m.index, end)
+  sel.getRangeAt(0).deleteContents()
+  sel.getRangeAt(0).insertNode(el)
+  el.after(out)
+  sel.collapse(out, 1)
+  return true
+}
+
+const TOOLS = [
+  { id: 'bold', group: 1, icon: () => h('b', {}, 'B'), run: () => document.execCommand('bold'), on: () => document.queryCommandState('bold') },
+  { id: 'italic', group: 1, icon: () => h('i', {}, 'I'), run: () => document.execCommand('italic'), on: () => document.queryCommandState('italic') },
+  { id: 'strike', group: 1, icon: () => h('s', {}, 'S'), run: () => document.execCommand('strikeThrough'), on: () => document.queryCommandState('strikeThrough') },
+  { id: 'code', group: 1, icon: () => svg('<path d="M6 4 2 8l4 4M10 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'), run: codeTool, on: () => !!within('code') && !within('pre') },
+  { id: 'link', group: 1, icon: () => svg('<path d="M7 9a2.5 2.5 0 0 0 3.5 0l2.5-2.5a2.5 2.5 0 0 0-3.5-3.5L8.8 3.7M9 7a2.5 2.5 0 0 0-3.5 0L3 9.5A2.5 2.5 0 0 0 6.5 13l.7-.7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'), run: (box) => box.link(), on: () => !!within('a') },
+  { id: 'bullets', group: 2, icon: () => svg('<circle cx="3" cy="4" r="1.2" fill="currentColor"/><circle cx="3" cy="8" r="1.2" fill="currentColor"/><circle cx="3" cy="12" r="1.2" fill="currentColor"/><path d="M6.5 4H14M6.5 8H14M6.5 12H14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>'), run: () => document.execCommand('insertUnorderedList'), on: () => !!within('ul') },
+  { id: 'numbers', group: 2, icon: () => svg('<text x="0.5" y="6" font-size="5.5" font-family="sans-serif" fill="currentColor">1</text><text x="0.5" y="13.5" font-size="5.5" font-family="sans-serif" fill="currentColor">2</text><path d="M6.5 4H14M6.5 8H14M6.5 12H14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>'), run: () => document.execCommand('insertOrderedList'), on: () => !!within('ol') },
+  { id: 'quote', group: 3, icon: () => svg('<path d="M3 3v10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 5h7M7 8h7M7 11h5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>'), run: blockTool('blockquote'), on: () => !!within('blockquote') },
+  { id: 'block', group: 3, icon: () => svg('<rect x="1.5" y="2.5" width="13" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M6 6 4.5 8 6 10M10 6l1.5 2L10 10" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>'), run: blockTool('pre'), on: () => !!within('pre') },
+]
+
+function syncTools() {
+  for (const b of document.querySelectorAll('.rte-tool')) b.classList.toggle('on', !!TOOLS.find((t) => t.id === b.dataset.tool).on())
+}
+
+document.addEventListener('selectionchange', () => document.querySelector('.rte-tool') && syncTools())
+
+function caretEnd(el) {
+  el.focus()
+  let n = el
+  while (/^(P|UL|OL|LI|BLOCKQUOTE|PRE)$/.test(n.lastElementChild?.tagName)) n = n.lastElementChild
+  const r = document.createRange()
+  r.selectNodeContents(n)
+  r.collapse(false)
+  getSelection().removeAllRanges()
+  getSelection().addRange(r)
+}
+
+const MARKS = { B: 'strong', STRONG: 'strong', I: 'em', EM: 'em', S: 'strike', STRIKE: 'strike', DEL: 'strike', U: 'underline', CODE: 'code' }
+const URL_RE = /https?:\/\/[^\s<>]*[^\s<>.,;:!?'")\]]/g
+
+function adfText(text, marks) {
+  const node = (t, m) => (m.length ? { type: 'text', text: t, marks: m } : { type: 'text', text: t })
+  if (marks.some((m) => m.type === 'link' || m.type === 'code')) return [node(text, marks)]
+  const out = []
+  let last = 0
+  for (const m of text.matchAll(URL_RE)) {
+    if (m.index > last) out.push(node(text.slice(last, m.index), marks))
+    out.push(node(m[0], [...marks, { type: 'link', attrs: { href: m[0] } }]))
+    last = m.index + m[0].length
+  }
+  if (last < text.length) out.push(node(text.slice(last), marks))
+  return out
+}
+
+function adfInline(n, marks = []) {
+  if (n.nodeType === 3) {
+    const text = n.data.replace(/​/g, '').replace(/ /g, ' ')
+    return text ? adfText(text, marks) : []
+  }
+  if (n.nodeType !== 1) return []
+  if (n.dataset.id) return [{ type: 'mention', attrs: { id: n.dataset.id, text: n.textContent } }]
+  if (n.tagName === 'BR') return [{ type: 'hardBreak' }]
+  const mark = MARKS[n.tagName]
+  let next = marks
+  if (mark === 'code') next = [...marks.filter((m) => m.type === 'link'), { type: 'code' }]
+  else if (mark && !marks.some((m) => m.type === mark || m.type === 'code')) next = [...marks, { type: mark }]
+  const href = n.tagName === 'A' && n.getAttribute('href')
+  if (href && /^https?:\/\//.test(href)) next = [...next.filter((m) => m.type !== 'link'), { type: 'link', attrs: { href } }]
+  return [...n.childNodes].flatMap((c) => adfInline(c, next))
+}
+
+const plain = (n) => (n.nodeType === 3 ? n.data.replace(/​/g, '') : n.tagName === 'BR' ? '\n' : [...n.childNodes].map(plain).join('') + (/^(P|DIV)$/.test(n.tagName) ? '\n' : ''))
+
+function adfBlocks(parent) {
+  const out = []
+  let run = []
+  const flush = () => {
+    while (run.length && run.at(-1).type === 'hardBreak') run.pop()
+    while (run.length && run[0].type === 'hardBreak') run.shift()
+    if (run.some((n) => n.type !== 'text' || n.text.trim())) out.push({ type: 'paragraph', content: run })
+    run = []
+  }
+  for (const n of parent.childNodes) {
+    if (n.nodeType !== 1 || !/^(P|DIV|UL|OL|LI|BLOCKQUOTE|PRE|H[1-6])$/.test(n.tagName)) {
+      run.push(...adfInline(n))
+      continue
+    }
+    flush()
+    if (n.tagName === 'UL' || n.tagName === 'OL') {
+      const items = [...n.children]
+        .map((li) => adfBlocks(li))
+        .filter((c) => c.length)
+        .map((c) => ({ type: 'listItem', content: c[0].type === 'paragraph' || c[0].type === 'codeBlock' ? c : [{ type: 'paragraph', content: [] }, ...c] }))
+      if (items.length) out.push({ type: n.tagName === 'UL' ? 'bulletList' : 'orderedList', content: items })
+    } else if (n.tagName === 'BLOCKQUOTE') {
+      const content = adfBlocks(n)
+      if (content.length) out.push({ type: 'blockquote', content })
+    } else if (n.tagName === 'PRE') {
+      const text = plain(n).replace(/\n+$/, '')
+      const prev = out.at(-1)
+      if (prev?.type === 'codeBlock') prev.content[0].text += `\n${text}`
+      else if (text.trim()) out.push({ type: 'codeBlock', content: [{ type: 'text', text }] })
+    } else out.push(...adfBlocks(n))
+  }
+  flush()
+  return out
 }
 
 function refreshThread(t, focus) {
   document.getElementById('thread')?.replaceWith(thread(t))
   focusMatch(false)
-  grow(document.querySelector('.cmt-box textarea'))
-  const box = focus && document.querySelector('.cmt-box textarea')
+  const box = focus && document.querySelector('.cmt-box .rte')
   if (!box) return
-  box.focus()
-  box.setSelectionRange(box.value.length, box.value.length)
+  caretEnd(box)
   box.closest('.cmt-box').scrollIntoView({ block: 'nearest', behavior: 'smooth' })
 }
 
@@ -1992,26 +2338,28 @@ function render() {
   remember()
   const app = document.getElementById('app')
   const focused = document.activeElement
-  const fields = () => app.querySelectorAll('input:not([type=checkbox]), textarea')
+  const fields = () => app.querySelectorAll('input:not([type=checkbox]), textarea, .rte')
   const at = [...fields()].indexOf(focused)
   const views = { loading: () => [h('div', { class: 'body' }, spinner())], welcome, noAccount, sprint: sprintView, ticket: ticketView, setup: setupView, inbox: inboxView }
   app.className = state.view === 'sprint' && state.tab === 'sprint' && state.layout === 'board' ? 'is-board' : ''
   app.replaceChildren(...views[state.view]().flat(Infinity).filter(Boolean))
   if (state.view === 'ticket') focusMatch(false)
-  grow(document.querySelector('.cmt-box textarea'))
   floating()
   if (at >= 0) {
     const input = fields()[at]
     if (input && state.view !== 'setup') {
-      input.focus()
-      input.setSelectionRange(input.value.length, input.value.length)
+      if (input.classList.contains('rte')) caretEnd(input)
+      else {
+        input.focus()
+        input.setSelectionRange(input.value.length, input.value.length)
+      }
     }
   }
 }
 
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closeMenu()
-  if (e.key !== '/' || e.target.closest('input, textarea') || state.view !== 'sprint') return
+  if (e.key !== '/' || e.target.closest('input, textarea, [contenteditable]') || state.view !== 'sprint') return
   e.preventDefault()
   document.querySelector('.tools input')?.focus()
 })

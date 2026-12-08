@@ -333,19 +333,15 @@ fn people(account: &Account, key: &str) -> Result<Value, String> {
     Ok(json!({ "type": "people", "project": project, "people": jira::people(&list) }))
 }
 
-fn reply(account: &Account, key: &str, parent: &str, body: &str, mentions: &Value) -> Result<(), String> {
+fn reply(account: &Account, key: &str, parent: &str, body: &Value) -> Result<(), String> {
     if !jira::ticket_key(key) {
         return Err(format!("{key} is not a Jira key."));
     }
-    if body.trim().is_empty() {
+    if body["type"] != "doc" || body["content"].as_array().is_none_or(Vec::is_empty) {
         return Err("The reply is empty.".into());
     }
-    call(account, "POST", &format!("/rest/api/3/issue/{key}/comment"), Some(json!({ "body": jira::doc(body, &named(mentions)), "parentId": parent })))?;
+    call(account, "POST", &format!("/rest/api/3/issue/{key}/comment"), Some(json!({ "body": body, "parentId": parent })))?;
     Ok(())
-}
-
-fn named(mentions: &Value) -> Vec<(String, String)> {
-    mentions.as_array().into_iter().flatten().map(|m| (jira::text(&m["id"]), jira::text(&m["name"]))).collect()
 }
 
 fn account_for(project: &str, key: &str) -> Result<Account, String> {
@@ -756,7 +752,7 @@ fn page_answer(to: &str, kind: &str, message: &Value) -> Result<Value, String> {
         }
         "ticket" | "reply" => {
             if kind == "reply" {
-                reply(&account(&text("account"))?, &text("key"), &text("parent"), &text("body"), &message["mentions"])?;
+                reply(&account(&text("account"))?, &text("key"), &text("parent"), &message["body"])?;
             }
             let mut found = serde_json::to_value(inbox::ticket_for(&text("account"), &text("key"))?).map_err(|e| e.to_string())?;
             found["folder"] = json!(inbox::folder_of(&text("account"), &text("key")));
@@ -937,7 +933,7 @@ fn answer(to: &str, kind: &str, agent: &Agent, message: &Value) -> Result<Value,
         "ticket" => json!({ "type": "ticket", "ticket": ticket(&account(&text("account"))?, &text("key"))? }),
         "reply" => {
             let a = account(&text("account"))?;
-            reply(&a, &text("key"), &text("parent"), &text("body"), &message["mentions"])?;
+            reply(&a, &text("key"), &text("parent"), &message["body"])?;
             json!({ "type": "replied", "ticket": ticket(&a, &text("key"))? })
         }
         "move" => {
