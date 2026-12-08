@@ -3,7 +3,8 @@
 ## 0.22.0 · 2026-12-08
 
 - Les descriptions et commentaires des tickets affichent leurs listes, cases à cocher, blocs de code, citations, tableaux, liens et séparateurs comme dans Jira
-- Le champ de réponse aux commentaires devient un éditeur de texte riche : gras, italique, barré, code, listes à puces et numérotées, citation et bloc de code, avec Ctrl+B et Ctrl+I, et un bouton lien (Ctrl+K) pour ajouter, modifier ou retirer un lien ; les liens tapés ou collés deviennent des liens dans Jira
+- Le champ de réponse aux commentaires devient un éditeur de texte riche : gras, italique, barré, code, listes à puces et numérotées, citation et bloc de code, avec Ctrl+B et Ctrl+I
+- Un bouton lien (Ctrl+K) dans l’éditeur de réponse ajoute, modifie ou retire un lien ; les liens tapés ou collés deviennent des liens dans Jira
 - Raccourcis Markdown pendant la frappe d’une réponse : `- ` ou `* ` démarre une liste à puces, `1. ` une liste numérotée, `> ` une citation, ` ``` ` un bloc de code, et `**gras**`, `*italique*`, `~~barré~~` et `` `code` `` se mettent en forme à la fermeture
 
 ## 0.21.0 · 2026-12-08
