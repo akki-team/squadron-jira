@@ -126,7 +126,7 @@ const hl = (text, s) => {
   return i < 0 ? text : [text.slice(0, i), h('mark', {}, text.slice(i, i + s.length)), text.slice(i + s.length)]
 }
 const home = (path) => path.replace(/\/+$/, '').replace(/^\/(home|Users)\/[^/]+/, '~')
-const parent = (folder) => folder.replace(/\/+$/, '').replace(/\/[^/]+$/, '')
+const dirOf = (folder) => folder.replace(/\/+$/, '').replace(/\/[^/]+$/, '')
 const colorOf = (p) => (/^#[0-9a-f]{6}$/i.test(p.color || '') ? p.color : '')
 const dot = (p) => h('span', { class: 'dot', style: colorOf(p) ? `background:${colorOf(p)}` : null })
 const siteOf = (id) => state.sites.find((s) => s.id === id)?.site || ''
@@ -238,8 +238,8 @@ function jiraGroups(p) {
 function projectGroups(j) {
   return (q) => {
     const left = state.projects.filter((p) => !p.sources.some((x) => same(x, j)) && (!q || has(q, p.name, p.folder)))
-    return [...new Set(left.map((p) => parent(p.folder)))].map((d) => {
-      const inDir = left.filter((p) => parent(p.folder) === d)
+    return [...new Set(left.map((p) => dirOf(p.folder)))].map((d) => {
+      const inDir = left.filter((p) => dirOf(p.folder) === d)
       return {
         title: d.split('/').pop(),
         sub: home(d),
