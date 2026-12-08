@@ -101,7 +101,9 @@ const T = fr
       moreReplies: (n) => `${n} autre${n > 1 ? 's' : ''} réponse${n > 1 ? 's' : ''}`,
       fold: 'Replier',
       reply: 'Répondre',
-      tools: { bold: 'Gras', italic: 'Italique', strike: 'Barré', code: 'Code', bullets: 'Liste à puces', numbers: 'Liste numérotée', quote: 'Citation', block: 'Bloc de code' },
+      apply: 'Appliquer',
+      unlink: 'Retirer le lien',
+      tools: { bold: 'Gras', italic: 'Italique', strike: 'Barré', code: 'Code', link: 'Lien (Ctrl+K)', bullets: 'Liste à puces', numbers: 'Liste numérotée', quote: 'Citation', block: 'Bloc de code' },
       replyTo: (n) => `Répondre à ${n}`,
       moreFields: (n) => `${n} autre${n > 1 ? 's' : ''} champ${n > 1 ? 's' : ''}`,
       fewerFields: 'Moins de champs',
@@ -239,7 +241,9 @@ const T = fr
       moreReplies: (n) => `${n} more repl${n > 1 ? 'ies' : 'y'}`,
       fold: 'Fold',
       reply: 'Reply',
-      tools: { bold: 'Bold', italic: 'Italic', strike: 'Strikethrough', code: 'Code', bullets: 'Bulleted list', numbers: 'Numbered list', quote: 'Quote', block: 'Code block' },
+      apply: 'Apply',
+      unlink: 'Remove link',
+      tools: { bold: 'Bold', italic: 'Italic', strike: 'Strikethrough', code: 'Code', link: 'Link (Ctrl+K)', bullets: 'Bulleted list', numbers: 'Numbered list', quote: 'Quote', block: 'Code block' },
       replyTo: (n) => `Reply to ${n}`,
       moreFields: (n) => `${n} more field${n > 1 ? 's' : ''}`,
       fewerFields: 'Fewer fields',
@@ -1745,7 +1749,53 @@ function thread(t) {
       e.preventDefault()
       if (sending) return
       if (getSelection().rangeCount === 0 || !editor.contains(getSelection().anchorNode)) caretEnd(editor)
-      tool.run()
+      tool.run({ link })
+      changed()
+    }
+    let saved = null
+    const url = h('input', {
+      type: 'url',
+      placeholder: 'https://',
+      spellcheck: 'false',
+      onblur: () => (linkRow.hidden = true),
+      onkeydown: (e) => {
+        if (e.key === 'Enter') (e.preventDefault(), setLink(url.value))
+        if (e.key === 'Escape') (e.preventDefault(), e.stopPropagation(), restore())
+      },
+    })
+    const unlink = h('button', { type: 'button', class: 'ghost', onmousedown: (e) => (e.preventDefault(), setLink('')) }, T.unlink)
+    const linkRow = h('div', { class: 'rte-link', hidden: true }, url, unlink, h('button', { type: 'button', onmousedown: (e) => (e.preventDefault(), setLink(url.value)) }, T.apply))
+    const restore = () => {
+      editor.focus()
+      getSelection().removeAllRanges()
+      getSelection().addRange(saved)
+    }
+    function link() {
+      if (sending) return
+      if (getSelection().rangeCount === 0 || !editor.contains(getSelection().anchorNode)) caretEnd(editor)
+      saved = getSelection().getRangeAt(0).cloneRange()
+      const a = within('a')
+      url.value = a ? a.getAttribute('href') : ''
+      unlink.hidden = !a
+      linkRow.hidden = false
+      url.focus()
+      url.select()
+    }
+    const setLink = (raw) => {
+      raw = raw.trim()
+      const href = raw && (/^https?:\/\//i.test(raw) ? raw : `https://${raw}`)
+      restore()
+      const a = within('a')
+      if (a && href) a.setAttribute('href', href)
+      else if (a) a.replaceWith(...a.childNodes)
+      else if (href && !saved.collapsed) document.execCommand('createLink', false, href)
+      else if (href) {
+        const el = h('a', { href }, raw)
+        const out = document.createTextNode('\u200b')
+        saved.insertNode(el)
+        el.after(out)
+        getSelection().collapse(out, 1)
+      }
       changed()
     }
     const tools = h(
@@ -1788,6 +1838,10 @@ function thread(t) {
           e.preventDefault()
           go()
         }
+        if (e.key === 'k' && (e.ctrlKey || e.metaKey)) {
+          e.preventDefault()
+          link()
+        }
         if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
           const quote = within('blockquote')
           const out = quote && !quote.textContent.trim() && document.execCommand('formatBlock', false, 'p')
@@ -1805,7 +1859,7 @@ function thread(t) {
       'div',
       { class: 'cmt-box' },
       target.id !== root.id && h('div', { class: 'cmt-quote', title: flat }, h('b', {}, `↳ ${target.author}`), ' ', flat.slice(0, 160)),
-      h('div', { class: `rte-field${sending ? ' off' : ''}` }, tools, editor),
+      h('div', { class: `rte-field${sending ? ' off' : ''}` }, tools, linkRow, editor),
       list,
       state.replyError && h('p', { class: 'bad' }, state.replyError),
       h('div', { class: 'cmt-box-foot' }, h('span', { class: 'faint mono' }, 'Ctrl+↵'), h('button', { class: 'ghost', disabled: sending, onclick: close }, T.cancel), button),
@@ -1967,6 +2021,7 @@ const TOOLS = [
   { id: 'italic', group: 1, icon: () => h('i', {}, 'I'), run: () => document.execCommand('italic'), on: () => document.queryCommandState('italic') },
   { id: 'strike', group: 1, icon: () => h('s', {}, 'S'), run: () => document.execCommand('strikeThrough'), on: () => document.queryCommandState('strikeThrough') },
   { id: 'code', group: 1, icon: () => svg('<path d="M6 4 2 8l4 4M10 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'), run: codeTool, on: () => !!within('code') && !within('pre') },
+  { id: 'link', group: 1, icon: () => svg('<path d="M7 9a2.5 2.5 0 0 0 3.5 0l2.5-2.5a2.5 2.5 0 0 0-3.5-3.5L8.8 3.7M9 7a2.5 2.5 0 0 0-3.5 0L3 9.5A2.5 2.5 0 0 0 6.5 13l.7-.7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'), run: (box) => box.link(), on: () => !!within('a') },
   { id: 'bullets', group: 2, icon: () => svg('<circle cx="3" cy="4" r="1.2" fill="currentColor"/><circle cx="3" cy="8" r="1.2" fill="currentColor"/><circle cx="3" cy="12" r="1.2" fill="currentColor"/><path d="M6.5 4H14M6.5 8H14M6.5 12H14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>'), run: () => document.execCommand('insertUnorderedList'), on: () => !!within('ul') },
   { id: 'numbers', group: 2, icon: () => svg('<text x="0.5" y="6" font-size="5.5" font-family="sans-serif" fill="currentColor">1</text><text x="0.5" y="13.5" font-size="5.5" font-family="sans-serif" fill="currentColor">2</text><path d="M6.5 4H14M6.5 8H14M6.5 12H14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>'), run: () => document.execCommand('insertOrderedList'), on: () => !!within('ol') },
   { id: 'quote', group: 3, icon: () => svg('<path d="M3 3v10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 5h7M7 8h7M7 11h5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>'), run: blockTool('blockquote'), on: () => !!within('blockquote') },
@@ -1981,8 +2036,10 @@ document.addEventListener('selectionchange', () => document.querySelector('.rte-
 
 function caretEnd(el) {
   el.focus()
+  let n = el
+  while (/^(P|UL|OL|LI|BLOCKQUOTE|PRE)$/.test(n.lastElementChild?.tagName)) n = n.lastElementChild
   const r = document.createRange()
-  r.selectNodeContents(el)
+  r.selectNodeContents(n)
   r.collapse(false)
   getSelection().removeAllRanges()
   getSelection().addRange(r)

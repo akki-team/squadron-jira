@@ -3,7 +3,7 @@
 ## 0.22.0 · 2026-12-08
 
 - Ticket descriptions and comments show their lists, task lists, code blocks, quotes, tables, links and rules as in Jira
-- The comment reply field is a rich text editor: bold, italic, strikethrough, inline code, bulleted and numbered lists, quote and code block, with Ctrl+B and Ctrl+I; links you type or paste become links in Jira
+- The comment reply field is a rich text editor: bold, italic, strikethrough, inline code, bulleted and numbered lists, quote and code block, with Ctrl+B and Ctrl+I, and a link button (Ctrl+K) to add, change or remove a link; links you type or paste become links in Jira
 - Markdown shortcuts while you type in a reply: `- ` or `* ` starts a bulleted list, `1. ` a numbered list, `> ` a quote, ` ``` ` a code block, and `**bold**`, `*italic*`, `~~strike~~` and `` `code` `` format as you close them
 
 ## 0.21.0 · 2026-12-08
