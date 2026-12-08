@@ -399,45 +399,6 @@ pub fn people(list: &Value) -> Vec<Value> {
         .collect()
 }
 
-fn spans(line: &str, people: &[(String, String)], content: &mut Vec<Value>) {
-    let mut rest = line;
-    while !rest.is_empty() {
-        let next = people
-            .iter()
-            .filter(|(_, name)| !name.is_empty())
-            .filter_map(|(id, name)| rest.find(&format!("@{name}")).map(|at| (at, name.len(), id, name)))
-            .min_by_key(|&(at, len, _, _)| (at, std::cmp::Reverse(len)));
-        let Some((at, len, id, name)) = next else { break };
-        if at > 0 {
-            content.push(serde_json::json!({ "type": "text", "text": &rest[..at] }));
-        }
-        content.push(serde_json::json!({ "type": "mention", "attrs": { "id": id, "text": format!("@{name}") } }));
-        rest = &rest[at + 1 + len..];
-    }
-    if !rest.is_empty() {
-        content.push(serde_json::json!({ "type": "text", "text": rest }));
-    }
-}
-
-pub fn doc(text: &str, people: &[(String, String)]) -> Value {
-    let paragraphs: Vec<Value> = text
-        .trim()
-        .split("\n\n")
-        .filter(|p| !p.trim().is_empty())
-        .map(|p| {
-            let mut content = Vec::new();
-            for (i, line) in p.trim_matches('\n').split('\n').enumerate() {
-                if i > 0 {
-                    content.push(serde_json::json!({ "type": "hardBreak" }));
-                }
-                spans(line, people, &mut content);
-            }
-            serde_json::json!({ "type": "paragraph", "content": content })
-        })
-        .collect();
-    serde_json::json!({ "type": "doc", "version": 1, "content": paragraphs })
-}
-
 pub fn adf(node: &Value) -> String {
     let mut out = String::new();
     block(node, &mut out, "");
@@ -1210,31 +1171,7 @@ mod tests {
     }
 
     #[test]
-    fn reply_text_becomes_paragraphs_with_breaks() {
-        let d = doc("  First line\nsecond\n\n\n\nNext  \n", &[]);
-        assert_eq!(
-            d["content"],
-            json!([
-                { "type": "paragraph", "content": [{ "type": "text", "text": "First line" }, { "type": "hardBreak" }, { "type": "text", "text": "second" }] },
-                { "type": "paragraph", "content": [{ "type": "text", "text": "Next" }] },
-            ])
-        );
-        assert_eq!(adf(&d).trim(), "First line  \nsecond\n\nNext");
-    }
-
-    #[test]
-    fn reply_names_become_mentions() {
-        let named = [("a1".to_string(), "Bob".to_string()), ("a2".to_string(), "Bob Stone".to_string())];
-        let d = doc("@Bob Stone and @Bob, see @Nobody", &named);
-        assert_eq!(
-            d["content"][0]["content"],
-            json!([
-                { "type": "mention", "attrs": { "id": "a2", "text": "@Bob Stone" } },
-                { "type": "text", "text": " and " },
-                { "type": "mention", "attrs": { "id": "a1", "text": "@Bob" } },
-                { "type": "text", "text": ", see @Nobody" },
-            ])
-        );
+    fn lists_assignable_people() {
         let found = people(&json!([
             { "accountId": "a1", "accountType": "atlassian", "active": true, "displayName": "Ada", "avatarUrls": { "48x48": "https://x/a" } },
             { "accountId": "b", "accountType": "app", "displayName": "Bot" },

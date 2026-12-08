@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.22.0 · 2026-12-08
+
+- Ticket descriptions and comments show their lists, task lists, code blocks, quotes, tables, links and rules as in Jira
+- The comment reply field is a rich text editor: bold, italic, strikethrough, inline code, bulleted and numbered lists, quote and code block, with Ctrl+B and Ctrl+I; links you type or paste become links in Jira
+
 ## 0.21.0 · 2026-12-08
 
 - The Jira button shows only in the Squadron projects linked to a Jira project: link or unlink one and it appears or goes away
