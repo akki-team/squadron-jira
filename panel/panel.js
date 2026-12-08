@@ -1643,6 +1643,7 @@ function thread(t) {
       area.value = head + area.value.slice(area.selectionStart)
       area.setSelectionRange(head.length, head.length)
       state.replyDraft = area.value
+      grow(area)
       if (!state.replyMentions.some((m) => m.id === p.id)) state.replyMentions.push({ id: p.id, name: p.name })
       button.disabled = false
       found = []
@@ -1660,6 +1661,7 @@ function thread(t) {
         oninput: (e) => {
           state.replyDraft = e.target.value
           button.disabled = !state.replyDraft.trim()
+          grow(e.target)
           suggest(e.target)
         },
         onblur: () => (list.hidden = true),
@@ -1760,9 +1762,16 @@ function focusMatch(scroll) {
   if (scroll) marks[state.commentCur]?.scrollIntoView({ block: 'center', behavior: 'smooth' })
 }
 
+function grow(area) {
+  if (!area) return
+  area.style.height = 'auto'
+  area.style.height = `${area.scrollHeight + area.offsetHeight - area.clientHeight}px`
+}
+
 function refreshThread(t, focus) {
   document.getElementById('thread')?.replaceWith(thread(t))
   focusMatch(false)
+  grow(document.querySelector('.cmt-box textarea'))
   const box = focus && document.querySelector('.cmt-box textarea')
   if (!box) return
   box.focus()
@@ -1989,6 +1998,7 @@ function render() {
   app.className = state.view === 'sprint' && state.tab === 'sprint' && state.layout === 'board' ? 'is-board' : ''
   app.replaceChildren(...views[state.view]().flat(Infinity).filter(Boolean))
   if (state.view === 'ticket') focusMatch(false)
+  grow(document.querySelector('.cmt-box textarea'))
   floating()
   if (at >= 0) {
     const input = fields()[at]

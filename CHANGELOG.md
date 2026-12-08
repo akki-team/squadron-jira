@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.20.0 · 2026-12-08
+
+- The comment reply field grows with what you type, up to 60% of the panel height
+
 ## 0.19.0 · 2026-12-07
 
 - Mention someone in a comment reply: type @ to pick a member of the ticket's Jira project, who gets notified by Jira

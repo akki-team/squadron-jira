@@ -565,6 +565,7 @@ mark.cur {
 .cmt-box textarea {
   width: 100%;
   min-height: 74px;
+  max-height: 60vh;
   box-sizing: border-box;
   resize: vertical;
   font-size: 13px;
