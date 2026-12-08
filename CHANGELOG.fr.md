@@ -1,5 +1,12 @@
 # Journal des modifications
 
+## 0.21.0 · 2026-12-08
+
+- Le bouton Jira n’apparaît que dans les projets Squadron liés à un projet Jira : liez-en un et il apparaît, déliez-le et il disparaît
+- Réglages : chaque projet lié liste ses projets Jira, ajoutés avec un champ de recherche et retirés avec ×
+- Réglages : une recherche trouve un projet Jira ou Squadron, et affiche un projet Jira dans plusieurs projets d’un coup, tout un dossier avec Tout ajouter
+- Réglages : Masquer le bouton Jira le retire d’un clic de tous les projets sans Jira
+
 ## 0.20.0 · 2026-12-08
 
 - Le champ de réponse à un commentaire s’agrandit à mesure que vous écrivez, jusqu’à 60 % de la hauteur du panneau

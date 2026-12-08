@@ -698,6 +698,7 @@ fn save_sources(folder: &str, list: &Value) -> Result<Vec<Source>, String> {
     let saved = serde_json::to_string(&list).map_err(|e| e.to_string())?;
     host::state_set(&format!("sources:{folder}"), (!list.is_empty()).then_some(saved.as_str()));
     inbox::link(folder, !list.is_empty());
+    let _ = host::set_project_item_hidden("sprint", folder, list.is_empty());
     inbox::publish();
     post(json!({ "type": "changed", "to": "*" }));
     host::panel_post(inbox::PAGE, &json!({ "type": "changed", "to": "*" }).to_string());
@@ -810,9 +811,13 @@ fn settings_answer(message: &Value) -> Value {
                 return json!({ "type": "error", "for": "sources", "message": e });
             }
         }
-        "show" => {
-            if let Err(e) = host::set_project_item_hidden("sprint", &jira::text(&message["folder"]), false) {
-                return json!({ "type": "error", "for": "show", "message": e });
+        "mentions" => return json!({ "type": "mentions", "folder": message["folder"], "mentions": mentions(&jira::text(&message["folder"])) }),
+        "show" | "hide" => {
+            let folders: Vec<String> = message["folders"].as_array().into_iter().flatten().map(jira::text).collect();
+            for f in folders {
+                if let Err(e) = host::set_project_item_hidden("sprint", &f, message["type"] == "hide") {
+                    return json!({ "type": "error", "for": "visibility", "message": e });
+                }
             }
         }
         "override" => inbox::set_override(&jira::text(&message["folder"]), &jira::text(&message["option"]), message["value"].as_bool()),

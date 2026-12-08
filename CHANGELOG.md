@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.21.0 · 2026-12-08
+
+- The Jira button shows only in the Squadron projects linked to a Jira project: link or unlink one and it appears or goes away
+- Settings: each linked project lists its Jira projects, added with a searchable field and removed with ×
+- Settings: a search finds a Jira or Squadron project, and shows a Jira project in several projects at once, a whole folder with Add all
+- Settings: Hide the Jira button removes it from every project without Jira in one click
+
 ## 0.20.0 · 2026-12-08
 
 - The comment reply field grows with what you type, up to 60% of the panel height
