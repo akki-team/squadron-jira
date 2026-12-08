@@ -33,6 +33,7 @@ const T = fr
       same: 'Comme les options générales',
       changed: (n) => `${n} surcharge${n > 1 ? 's' : ''}`,
       general: (on) => `${on ? 'Activé' : 'Désactivé'} · général`,
+      squadron: 'Activé · Où elle s’affiche',
       on: 'Activé',
       off: 'Désactivé',
       noProject: 'Aucun projet Squadron.',
@@ -75,6 +76,7 @@ const T = fr
       same: 'Same as general',
       changed: (n) => `${n} override${n > 1 ? 's' : ''}`,
       general: (on) => `${on ? 'On' : 'Off'} · general`,
+      squadron: 'On · Where it shows',
       on: 'On',
       off: 'Off',
       noProject: 'No Squadron project.',
@@ -87,6 +89,7 @@ const T = fr
 
 const IDS = ['assigned', 'comments', 'mentions', 'status', 'overview', 'notify']
 const DEFAULTS = { assigned: true, comments: true, mentions: true, status: false, overview: true, notify: true }
+const PLACES = ['overview', 'notify']
 const state = { projects: [], sites: [], options: {}, hidden: [], jira: {}, mentions: {}, error: '', loaded: false }
 const ui = { s: '', open: null, q: '', more: false, opened: new Set(), fold: false, pinned: new Set(), focus: null }
 
@@ -145,7 +148,7 @@ function setOverride(p, id, value) {
   render()
 }
 
-const general = (id) => (typeof state.options[id] === 'boolean' ? state.options[id] : DEFAULTS[id])
+const general = (id) => (PLACES.includes(id) ? true : typeof state.options[id] === 'boolean' ? state.options[id] : DEFAULTS[id])
 
 function optionRow(p, id) {
   const set = id in p.overrides
@@ -155,7 +158,7 @@ function optionRow(p, id) {
     { class: `ovr${set ? ' set' : ''}` },
     h('span', { class: 'lbl' }, T.labels[id]),
     h('span', { class: 'cell' }, h('input', { type: 'checkbox', class: 'chk', checked: set, title: T.overrideHint, 'aria-label': `${T.override} · ${T.labels[id]}`, onchange: (e) => setOverride(p, id, e.target.checked ? general(id) : null) })),
-    h('span', { class: 'val' }, h('input', { type: 'checkbox', class: 'sw', role: 'switch', checked: on, 'aria-label': T.labels[id], onchange: (e) => setOverride(p, id, e.target.checked) }), h('small', {}, set ? (on ? T.on : T.off) : T.general(on))),
+    h('span', { class: 'val' }, h('input', { type: 'checkbox', class: 'sw', role: 'switch', checked: on, 'aria-label': T.labels[id], onchange: (e) => setOverride(p, id, e.target.checked) }), h('small', {}, set ? (on ? T.on : T.off) : PLACES.includes(id) ? T.squadron : T.general(on))),
   )
 }
 

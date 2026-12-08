@@ -1,5 +1,12 @@
 # Journal des modifications
 
+## 0.23.0 · 2026-12-08
+
+- Afficher dans la vue d’ensemble et Notification système quittent les options générales : Squadron les règle désormais dans Réglages › Extensions › Jira › « Où elle s’affiche ». Un « désactivé » général que vous aviez choisi n’est pas repris : désactivez de nouveau cet endroit là-bas
+- Chaque projet peut toujours désactiver Afficher dans la vue d’ensemble ou Notification système pour lui seul
+- Le bouton Jira d’un projet compte les événements non lus de ses projets Jira
+- Nécessite Squadron 0.84
+
 ## 0.22.0 · 2026-12-08
 
 - Les descriptions et commentaires des tickets affichent leurs listes, cases à cocher, blocs de code, citations, tableaux, liens et séparateurs comme dans Jira

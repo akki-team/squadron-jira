@@ -24,12 +24,15 @@ Squadron checks your Jira sites every 2 minutes for what concerns you: a ticket 
 - the **For you** tab of the panel shows those of the agent's project;
 - opening an event shows its ticket and marks the events of that ticket read: they stay in the list until you leave the page or close the panel;
 - on the page, **New agent** starts an agent on the ticket in its Squadron project, and ▾ sends it to one of that project's open agents; a ticket whose Jira project no Squadron project follows cannot be sent from there;
-- with **Show in the Overview**, the unread count gets a row at the top of the Overview and counts on its tab, and on the project's tab when they all belong to one project; without it, only the Extensions menu counts them;
+- the unread count gets a row at the top of the Overview and counts on its tab, and on the project's tab when they all belong to one project; a project that hides **Show in the Overview** leaves them to the Extensions menu;
+- the Jira button of a project counts the unread events of its Jira projects;
 - a system notification tells you about mentions and assignments, one by one or grouped from three.
+
+Where these show is chosen in Settings › Extensions › Jira › **Where it shows**, for every project at once.
 
 A project that does not use Jira can drop the button: **Hide Jira for this project** at the bottom of the panel's Jira projects page (⚙), or on its welcome screen.
 
-In Settings › Extensions › Jira, the options choose what to follow, the Overview, the notification and how often to check. Under them, **Projects with Jira** lists each linked Squadron project with its Jira projects: add one with **Add a Jira project…**, remove it with ×, and override any option under **Same as general**. Only these projects show the Jira button. The search at the top finds a Jira project by key or name and shows it in the Squadron projects you pick, a whole folder with **Add all**. **Without Jira** lists the other projects, with **Hide the Jira button** for those that still show it. Each Jira site can be left out.
+In Settings › Extensions › Jira, the options choose what to follow and how often to check. Under them, **Projects with Jira** lists each linked Squadron project with its Jira projects: add one with **Add a Jira project…**, remove it with ×, and override any option under **Same as general**, including **Show in the Overview** and **System notification** to turn them off in that project only. Only these projects show the Jira button. The search at the top finds a Jira project by key or name and shows it in the Squadron projects you pick, a whole folder with **Add all**. **Without Jira** lists the other projects, with **Hide the Jira button** for those that still show it. Each Jira site can be left out.
 
 Agents get four tools:
 

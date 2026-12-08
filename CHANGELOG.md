@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.23.0 · 2026-12-08
+
+- Show in the Overview and System notification left the general options: Squadron now decides them in Settings › Extensions › Jira › Where it shows. A general "off" you had set is not carried over: turn the place off again there
+- Each project can still turn Show in the Overview or System notification off for itself alone
+- The Jira button of a project counts the unread events of its Jira projects
+- Needs Squadron 0.84
+
 ## 0.22.0 · 2026-12-08
 
 - Ticket descriptions and comments show their lists, task lists, code blocks, quotes, tables, links and rules as in Jira
