@@ -1757,7 +1757,7 @@ function thread(t) {
       ]),
     )
     Object.assign(editor, {
-      oninput: () => (changed(), suggest()),
+      oninput: (e) => (e.inputType === 'insertText' && markdown(e.data), changed(), suggest()),
       onfocus: () => document.execCommand('defaultParagraphSeparator', false, 'p'),
       onblur: () => (list.hidden = true),
       onpaste: (e) => {
@@ -1787,6 +1787,14 @@ function thread(t) {
         if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
           e.preventDefault()
           go()
+        }
+        if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
+          const quote = within('blockquote')
+          const out = quote && !quote.textContent.trim() && document.execCommand('formatBlock', false, 'p')
+          if (out || markdown('\n')) {
+            e.preventDefault()
+            changed()
+          }
         }
         if (e.key === 'Escape' && !sending) close()
       },
@@ -1902,6 +1910,56 @@ function codeTool() {
   r.collapse(true)
   sel.removeAllRanges()
   sel.addRange(r)
+}
+
+const BLOCK_MD = [
+  [/^[-*+]\s$/, () => document.execCommand('insertUnorderedList')],
+  [/^1[.)]\s$/, () => document.execCommand('insertOrderedList')],
+  [/^>\s$/, () => document.execCommand('formatBlock', false, 'blockquote')],
+  [/^```\s?$/, () => document.execCommand('formatBlock', false, 'pre')],
+]
+
+const INLINE_MD = [
+  [/(?<!\*)\*\*([^*\s](?:[^*]*[^*\s])?)\*\*$/, 'b'],
+  [/(?<![\w_])__([^_\s](?:[^_]*[^_\s])?)__$/, 'b'],
+  [/(?<![\w*])\*([^*\s](?:[^*]*[^*\s])?)\*$/, 'i'],
+  [/(?<![\w_])_([^_\s](?:[^_]*[^_\s])?)_$/, 'i'],
+  [/(?<!~)~~([^~\s](?:[^~]*[^~\s])?)~~$/, 's'],
+  [/(?<!`)`([^`\s](?:[^`]*[^`\s])?)`$/, 'code'],
+]
+
+function markdown(typed) {
+  const sel = getSelection()
+  const node = sel.anchorNode
+  if (!typed || !sel.isCollapsed || node?.nodeType !== 3 || within('pre') || within('code')) return false
+  const end = sel.anchorOffset
+  const before = node.data.slice(0, end)
+  const select = (from, to) => {
+    const r = document.createRange()
+    r.setStart(node, from)
+    r.setEnd(node, to)
+    sel.removeAllRanges()
+    sel.addRange(r)
+  }
+  if (/\s/.test(typed)) {
+    const hit = BLOCK_MD.find(([re]) => re.test(before))
+    if (!hit || node.previousSibling || !/^(P|DIV)$/.test(node.parentElement.tagName)) return false
+    select(0, end)
+    document.execCommand('delete')
+    hit[1]()
+    return true
+  }
+  const hit = INLINE_MD.find(([re]) => re.test(before))
+  if (!hit) return false
+  const m = before.match(hit[0])
+  const el = h(hit[1], {}, m[1])
+  const out = document.createTextNode('\u200b')
+  select(m.index, end)
+  sel.getRangeAt(0).deleteContents()
+  sel.getRangeAt(0).insertNode(el)
+  el.after(out)
+  sel.collapse(out, 1)
+  return true
 }
 
 const TOOLS = [
