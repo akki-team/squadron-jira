@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.24.0 · 2026-12-08
+
+- The Jira button shows only in the projects linked to a Jira project, new projects included, with nothing to hide by hand
+- The Hide Jira buttons left the panel and the settings page: remove a project's last Jira project to take its button away
+
 ## 0.23.0 · 2026-12-08
 
 - Show in the Overview and System notification left the general options: Squadron now decides them in Settings › Extensions › Jira › Where it shows. A general "off" you had set is not carried over: turn the place off again there

@@ -529,12 +529,6 @@ mark {
   padding-right: 10px;
 }
 
-.fold-head button:not(.fold) {
-  height: 26px;
-  padding: 0 10px;
-  font-size: 12px;
-}
-
 .fold {
   display: flex;
   flex: 1;

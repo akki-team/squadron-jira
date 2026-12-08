@@ -6,8 +6,6 @@ const T = fr
       withJiraSub: (n) => `${n} · seuls ceux-ci affichent le bouton Jira`,
       without: 'Sans Jira',
       withoutSub: (n) => `${n} projet${n > 1 ? 's' : ''} · pas de bouton Jira`,
-      stillShown: (n) => `le bouton Jira reste affiché dans ${n}`,
-      hideThere: 'Masquer le bouton Jira',
       addJira: 'Ajouter Jira',
       addJiraProject: 'Ajouter un projet Jira…',
       showIn: 'L’afficher dans un projet ou un groupe…',
@@ -49,8 +47,6 @@ const T = fr
       withJiraSub: (n) => `${n} · only these show the Jira button`,
       without: 'Without Jira',
       withoutSub: (n) => `${n} project${n > 1 ? 's' : ''} · no Jira button`,
-      stillShown: (n) => `the Jira button still shows in ${n}`,
-      hideThere: 'Hide the Jira button',
       addJira: 'Add Jira',
       addJiraProject: 'Add a Jira project…',
       showIn: 'Show it in a project or a group…',
@@ -321,7 +317,6 @@ function linksView() {
   const withJira = state.projects.filter((p) => linked(p) || ui.pinned.has(p.folder))
   const without = state.projects.filter((p) => !withJira.includes(p))
   if (!s) {
-    const shownWithout = without.filter((p) => !hidden(p))
     return [
       h('h4', {}, T.withJira, h('small', {}, T.withJiraSub(withJira.filter(linked).length))),
       withJira.length > 0 && h('div', { class: 'box' }, withJira.map((p) => projectRow(p, ''))),
@@ -332,8 +327,7 @@ function linksView() {
           h(
             'div',
             { class: 'fold-head' },
-            h('button', { class: 'fold', 'aria-expanded': String(ui.fold), onclick: () => ((ui.fold = !ui.fold), render()) }, CHEV(ui.fold), T.without, h('span', { class: 'n' }, shownWithout.length ? T.stillShown(shownWithout.length) : T.withoutSub(without.length))),
-            shownWithout.length > 0 && h('button', { onclick: () => squadron.send({ type: 'hide', folders: shownWithout.map((p) => p.folder) }) }, T.hideThere),
+            h('button', { class: 'fold', 'aria-expanded': String(ui.fold), onclick: () => ((ui.fold = !ui.fold), render()) }, CHEV(ui.fold), T.without, h('span', { class: 'n' }, T.withoutSub(without.length))),
           ),
           ui.fold && without.map((p) => looseRow(p, '')),
         ),
@@ -357,7 +351,7 @@ function linksView() {
 
 function render() {
   if (!state.loaded) return
-  const visible = state.projects.filter((p) => !hidden(p))
+  const visible = state.projects.filter((p) => linked(p) && !hidden(p))
   document.getElementById('app').replaceChildren(
     ...[
       h(
