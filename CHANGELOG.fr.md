@@ -1,5 +1,9 @@
 # Journal des modifications
 
+## 0.24.1 · 2026-12-08
+
+- Enregistrer dans la liste des projets Jira d’un projet fonctionne de nouveau avec tous les projets désactivés, ce qui retire son bouton Jira
+
 ## 0.24.0 · 2026-12-08
 
 - Le bouton Jira n’apparaît que dans les projets liés à un projet Jira, nouveaux projets compris, sans rien masquer à la main

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.24.1 · 2026-12-08
+
+- Save in the Jira projects list of a project works again with every project turned off, which removes its Jira button
+
 ## 0.24.0 · 2026-12-08
 
 - The Jira button shows only in the projects linked to a Jira project, new projects included, with nothing to hide by hand

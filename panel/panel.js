@@ -2319,7 +2319,7 @@ function setupView() {
       'div',
       { class: 'foot' },
       h('button', { onclick: () => ((state.view = state.sources.length ? 'sprint' : 'welcome'), render()) }, T.cancel),
-      h('button', { class: 'primary', disabled: !state.chosen.length, onclick: () => send('sources', { sources: state.chosen }) }, T.save),
+      h('button', { class: 'primary', onclick: () => send('sources', { sources: state.chosen }) }, T.save),
     ),
   ]
 }
