@@ -1,5 +1,9 @@
 # Journal des modifications
 
+## 0.20.0 · 2026-12-08
+
+- Le champ de réponse à un commentaire s’agrandit à mesure que vous écrivez, jusqu’à 60 % de la hauteur du panneau
+
 ## 0.19.0 · 2026-12-07
 
 - Mentionnez quelqu’un dans une réponse à un commentaire : tapez @ pour choisir un membre du projet Jira du ticket, que Jira prévient
