@@ -14,6 +14,7 @@ The panel lists the tickets of the open sprints, grouped by status, with a searc
 - **Send to this agent** adds the whole ticket to the message you are writing to the agent. Its **▾** lists **New agent**, then the other open agents of the project, with a search: the agent you pick comes on screen with the ticket in its message;
 - **New agent** opens Squadron's New agent window, named after the ticket: Haiku writes the first message and Done when from the fields you keep checked, and the ticket goes with the first message. Regenerate asks Haiku again. On the board, a card's **Launch agent** does the same; once a ticket has agents, it becomes **Agent ▾**, which launches a new agent or brings back one launched from the ticket;
 - **Turn into an instruction** asks Haiku for the instruction and how to check it is done, and adds them to your message with the ticket;
+- the status lists the statuses Jira allows from there: pick one to move the ticket;
 - an attachment opens in your app for it.
 
 ### What happens to you

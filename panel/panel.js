@@ -112,6 +112,9 @@ const T = fr
       priority: 'Priorité',
       kind: 'Type',
       status: 'Statut',
+      changeStatus: 'Changer le statut',
+      moveTo: 'Déplacer vers',
+      noTransition: 'Jira ne propose aucun autre statut depuis celui-ci.',
       epic: 'Epic',
       noEpic: 'Sans epic',
       noPriority: 'Sans priorité',
@@ -251,6 +254,9 @@ const T = fr
       priority: 'Priority',
       kind: 'Type',
       status: 'Status',
+      changeStatus: 'Change the status',
+      moveTo: 'Move to',
+      noTransition: 'Jira offers no other status from this one.',
       epic: 'Epic',
       noEpic: 'No epic',
       noPriority: 'No priority',
@@ -619,6 +625,18 @@ squadron.on((msg) => {
       if (t) Object.assign(t, { column: msg.column, status: msg.status, category: msg.category, moving: null })
       break
     }
+    case 'transitions':
+      if (state.menu !== `status:${msg.account}:${msg.key}`) return
+      state.transitions = msg.transitions || []
+      return floating()
+    case 'transitioned': {
+      state.busy = ''
+      const t = ticketOf(msg.ticket)
+      if (t) Object.assign(t, { status: msg.ticket.status, category: msg.ticket.category })
+      if (state.sprint) send('sprint')
+      if (state.view === 'ticket' && state.ticket?.key === msg.ticket.key) state.ticket = { ...msg.ticket, folder: msg.ticket.folder ?? state.ticket.folder }
+      break
+    }
     case 'replied':
       state.busy = ''
       if (state.view !== 'ticket' || state.ticket?.key !== msg.ticket.key) return render()
@@ -707,6 +725,7 @@ squadron.on((msg) => {
         state.sprint = { tickets: [], sprints: [], errors: [msg.message] }
       } else if (msg.for === 'ticket') state.ticket = { ...state.ticket, loading: false, failed: true }
       if (msg.for === 'projects') state.projects[msg.account || ''] = []
+      if (msg.for === 'transitions') closeMenu()
       if (msg.for === 'move') {
         const t = ticketOf(msg)
         if (t?.moving) Object.assign(t, t.moving, { moving: null })
@@ -1101,6 +1120,7 @@ function floating() {
   const anchor = state.menu && [...document.querySelectorAll('[data-menu]')].find((b) => b.dataset.menu === state.menu)
   const t = state.menuFor
   if (anchor && t && state.menu.startsWith('send:')) return sendMenu(anchor, t)
+  if (anchor && t && state.menu.startsWith('status:')) return statusMenu(anchor, t)
   if (!anchor || !t || !agentsOf(t.key).length) {
     state.menu = ''
     state.peek = ''
@@ -1148,6 +1168,50 @@ function place(menu, anchor) {
   const m = menu.getBoundingClientRect()
   menu.style.left = `${clamp(r.left, 8, innerWidth - m.width - 8)}px`
   menu.style.top = `${r.bottom + 4 + m.height > innerHeight - 8 && r.top - 4 - m.height >= 8 ? r.top - 4 - m.height : r.bottom + 4}px`
+}
+
+function statusButton(t) {
+  const id = `status:${t.account}:${t.key}`
+  const busy = state.busy === id
+  const open = (e) => {
+    e.stopPropagation()
+    state.menu = state.menu === id ? '' : id
+    state.menuFor = t
+    state.transitions = null
+    if (state.menu) send('transitions', { account: t.account, key: t.key })
+    floating()
+  }
+  return h(
+    'button',
+    { class: 'stbtn', 'data-menu': id, 'aria-haspopup': 'menu', 'aria-expanded': String(state.menu === id), disabled: !!state.busy, title: T.changeStatus, onclick: open },
+    busy && h('span', { class: 'spin' }, '↻'),
+    h('span', { class: `status ${t.category}` }, t.status),
+    chevron(),
+  )
+}
+
+function statusMenu(anchor, t) {
+  const move = (tr) => {
+    state.menu = ''
+    floating()
+    if (!tr) return
+    state.busy = `status:${t.account}:${t.key}`
+    state.error = ''
+    send('transition', { account: t.account, key: t.key, id: tr.id })
+    render()
+  }
+  const others = (state.transitions || []).filter((tr) => tr.status !== t.status)
+  const item = (status, category, current, onclick) =>
+    h('button', { class: 'aitem', role: 'menuitem', 'aria-current': String(current), onclick }, h('span', { class: `status ${category}` }, status), current && h('span', { class: 'tick' }, '✓'))
+  const menu = h(
+    'div',
+    { class: 'amenu smenu', role: 'menu' },
+    h('div', { class: 'ahead' }, T.moveTo),
+    item(t.status, t.category, true, () => move(null)),
+    state.transitions === null ? h('p', { class: 'empty' }, h('span', { class: 'spin' }, '↻')) : others.length ? others.map((tr) => item(tr.status, tr.category, false, () => move(tr))) : h('p', { class: 'empty' }, T.noTransition),
+  )
+  layer.replaceChildren(menu)
+  place(menu, anchor)
 }
 
 function sendMenu(anchor, t) {
@@ -2132,7 +2196,7 @@ function ticketView() {
   const who = (name) => [face(t, name, true), h('span', { class: 'ell', title: name }, name)]
   const extra = t.custom.map((f) => fact(f.name, dateish(f.value), true))
   const facts = [
-    fact(T.status, h('span', { class: `status ${t.category}` }, t.status), true),
+    fact(T.status, statusButton(t), true),
     fact(T.assignee, t.assignee ? who(t.assignee) : T.unassigned),
     fact(T.reporter, t.reporter && who(t.reporter)),
     fact(T.priority, t.priority && [t.urgency > 0 && h('span', { class: `urgency u${t.urgency}` }, URGENCY[t.urgency]), h('span', { class: 'ell' }, t.priority)]),

@@ -1,5 +1,9 @@
 # Journal des modifications
 
+## 0.25.0 · 2026-12-14
+
+- Le statut d’un ticket se change depuis son détail : cliquez dessus pour choisir l’un des statuts que Jira permet depuis celui-ci
+
 ## 0.24.1 · 2026-12-08
 
 - Enregistrer dans la liste des projets Jira d’un projet fonctionne de nouveau avec tous les projets désactivés, ce qui retire son bouton Jira

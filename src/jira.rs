@@ -216,6 +216,20 @@ pub fn transition_to(found: &Value, ids: &[String]) -> Option<(String, String, S
     })
 }
 
+pub fn transitions(found: &Value) -> Vec<Value> {
+    let mut seen: Vec<String> = Vec::new();
+    let mut out = Vec::new();
+    for t in found["transitions"].as_array().into_iter().flatten() {
+        let status = text(&t["to"]["name"]);
+        if seen.contains(&status) {
+            continue;
+        }
+        seen.push(status.clone());
+        out.push(serde_json::json!({ "id": text(&t["id"]), "status": status, "category": text(&t["to"]["statusCategory"]["key"]) }));
+    }
+    out
+}
+
 pub fn sprint_field(fields: &Value) -> Option<String> {
     fields.as_array()?.iter().find_map(|f| {
         (f["schema"]["custom"].as_str() == Some("com.pyxis.greenhopper.jira:gh-sprint"))
@@ -1118,6 +1132,20 @@ mod tests {
             Some(("21".into(), "Doing".into(), "indeterminate".into()))
         );
         assert_eq!(transition_to(&found, &["9".into()]), None);
+    }
+
+    #[test]
+    fn lists_each_reachable_status_once() {
+        let found = json!({ "transitions": [
+            { "id": "11", "to": { "name": "In Progress", "statusCategory": { "key": "indeterminate" } } },
+            { "id": "21", "to": { "name": "Done", "statusCategory": { "key": "done" } } },
+            { "id": "31", "to": { "name": "In Progress", "statusCategory": { "key": "indeterminate" } } }
+        ] });
+        assert_eq!(
+            transitions(&found),
+            vec![json!({ "id": "11", "status": "In Progress", "category": "indeterminate" }), json!({ "id": "21", "status": "Done", "category": "done" })]
+        );
+        assert!(transitions(&json!({})).is_empty());
     }
 
     #[test]
