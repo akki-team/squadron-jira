@@ -290,6 +290,22 @@ fn search(project: &str, jql: &str) -> Result<String, String> {
         .join("\n"))
 }
 
+fn transitions(account: &Account, key: &str) -> Result<Value, String> {
+    if !jira::ticket_key(key) {
+        return Err(format!("{key} is not a Jira key."));
+    }
+    let found = call(account, "GET", &format!("/rest/api/3/issue/{key}/transitions"), None)?;
+    Ok(json!({ "type": "transitions", "account": account.id, "key": key, "transitions": jira::transitions(&found) }))
+}
+
+fn transition(account: &Account, key: &str, id: &str) -> Result<(), String> {
+    if !jira::ticket_key(key) || id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(format!("Jira cannot move {key} this way."));
+    }
+    call(account, "POST", &format!("/rest/api/3/issue/{key}/transitions"), Some(json!({ "transition": { "id": id } })))?;
+    Ok(())
+}
+
 fn ticket(account: &Account, key: &str) -> Result<jira::Ticket, String> {
     if !jira::ticket_key(key) {
         return Err(format!("{key} is not a Jira key."));
@@ -763,14 +779,18 @@ fn page_answer(to: &str, kind: &str, message: &Value) -> Result<Value, String> {
             inbox::read(&ids, message["all"] == true, None, message["unread"] == true);
             json!({ "type": "read" })
         }
-        "ticket" | "reply" => {
+        "ticket" | "reply" | "transition" => {
             if kind == "reply" {
                 reply(&account(&text("account"))?, &text("key"), &text("parent"), &message["body"])?;
             }
+            if kind == "transition" {
+                transition(&account(&text("account"))?, &text("key"), &text("id"))?;
+            }
             let mut found = serde_json::to_value(inbox::ticket_for(&text("account"), &text("key"))?).map_err(|e| e.to_string())?;
             found["folder"] = json!(inbox::folder_of(&text("account"), &text("key")));
-            json!({ "type": if kind == "reply" { "replied" } else { "ticket" }, "ticket": found })
+            json!({ "type": match kind { "reply" => "replied", "transition" => "transitioned", _ => "ticket" }, "ticket": found })
         }
+        "transitions" => transitions(&account(&text("account"))?, &text("key"))?,
         "people" => people(&account(&text("account"))?, &text("key"))?,
         "thumb" => json!({ "type": "thumb", "id": text("id"), "url": thumb(&account(&text("account"))?, &text("id"))? }),
         "avatar" => json!({ "type": "avatar", "src": text("src"), "url": avatar(&text("src"))? }),
@@ -959,6 +979,12 @@ fn answer(to: &str, kind: &str, agent: &Agent, message: &Value) -> Result<Value,
                 .ok_or(format!("Jira does not let {key} move to {column}."))?;
             call(&a, "POST", &format!("/rest/api/3/issue/{key}/transitions"), Some(json!({ "transition": { "id": id } })))?;
             json!({ "type": "moved", "account": a.id, "key": key, "column": column, "status": status, "category": category })
+        }
+        "transitions" => transitions(&account(&text("account"))?, &text("key"))?,
+        "transition" => {
+            let a = account(&text("account"))?;
+            transition(&a, &text("key"), &text("id"))?;
+            json!({ "type": "transitioned", "ticket": ticket(&a, &text("key"))? })
         }
         "people" => people(&account(&text("account"))?, &text("key"))?,
         "thumb" => json!({ "type": "thumb", "id": text("id"), "url": thumb(&account(&text("account"))?, &text("id"))? }),

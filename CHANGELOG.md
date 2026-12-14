@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.25.0 · 2026-12-14
+
+- The status of a ticket changes from its detail: click it to pick one of the statuses Jira allows from there
+
 ## 0.24.1 · 2026-12-08
 
 - Save in the Jira projects list of a project works again with every project turned off, which removes its Jira button
