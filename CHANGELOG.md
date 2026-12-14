@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.26.0 · 2026-12-14
+
+- An Open in Jira button on a ticket opens it in the browser
+
 ## 0.25.0 · 2026-12-14
 
 - The status of a ticket changes from its detail: click it to pick one of the statuses Jira allows from there

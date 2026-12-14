@@ -36,6 +36,7 @@ const T = fr
       view: 'Vue',
       insert: 'Mettre dans mon message',
       brief: 'En faire une consigne',
+      openJira: 'Ouvrir dans Jira',
       briefHint: 'Haiku écrit la consigne et le critère de fin, puis l’ajoute à votre message avec le ticket.',
       launch: 'Lancer un agent',
       launchHint: 'Ouvre la fenêtre Nouvel agent, que Haiku remplit à partir du ticket.',
@@ -178,6 +179,7 @@ const T = fr
       view: 'View',
       insert: 'Put in my message',
       brief: 'Turn into an instruction',
+      openJira: 'Open in Jira',
       briefHint: 'Haiku writes the instruction and how to check it is done, then adds it to your message with the ticket.',
       launch: 'Launch agent',
       launchHint: 'Opens the New agent window, filled by Haiku from the ticket.',
@@ -1083,6 +1085,16 @@ function chevron() {
   svg.setAttribute('aria-hidden', 'true')
   svg.setAttribute('class', 'chevron')
   svg.innerHTML = '<path d="M6 9l6 6 6-6"/>'
+  return svg
+}
+
+function external() {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.setAttribute('width', '14')
+  svg.setAttribute('height', '14')
+  svg.setAttribute('viewBox', '0 0 24 24')
+  svg.setAttribute('aria-hidden', 'true')
+  svg.innerHTML = '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
   return svg
 }
 
@@ -2291,25 +2303,27 @@ function ticketView() {
       { class: 'body ticket' },
       h('div', { class: 'meta' }, h('span', { class: `kind ${tone(t.kind)}` }, (t.kind[0] || '?').toUpperCase()), t.kind, t.epic && h('span', { class: 'epic' }, t.epic.title)),
       h('h2', {}, t.title),
-      PAGE && !t.folder
-        ? h('p', { class: 'faint' }, T.pageNoSend)
-        : h(
-            'div',
-            { class: 'actions' },
+      h(
+        'div',
+        { class: 'actions' },
+        !(PAGE && !t.folder) && [
+          h(
+            'span',
+            { class: 'sbtn' },
+            state.agent
+              ? h('button', { class: 'primary', disabled: !!state.busy, title: T.sendHereHint, onclick: () => act('insert') }, T.sendHere)
+              : h('button', { class: 'primary', disabled: !!state.busy, title: T.newAgentHint, onclick: () => launch(t) }, state.busy === `launch:${t.key}` ? h('span', { class: 'spin' }, '↻') : null, T.newAgent),
             h(
-              'span',
-              { class: 'sbtn' },
-              state.agent
-                ? h('button', { class: 'primary', disabled: !!state.busy, title: T.sendHereHint, onclick: () => act('insert') }, T.sendHere)
-                : h('button', { class: 'primary', disabled: !!state.busy, title: T.newAgentHint, onclick: () => launch(t) }, state.busy === `launch:${t.key}` ? h('span', { class: 'spin' }, '↻') : null, T.newAgent),
-              h(
-                'button',
-                { class: 'primary caret', 'data-menu': `send:${t.account}:${t.key}`, 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': T.chooseAgent, title: T.chooseAgent, disabled: !!state.busy, onclick: (e) => openSend(e, t) },
-                chevron(),
-              ),
+              'button',
+              { class: 'primary caret', 'data-menu': `send:${t.account}:${t.key}`, 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': T.chooseAgent, title: T.chooseAgent, disabled: !!state.busy, onclick: (e) => openSend(e, t) },
+              chevron(),
             ),
-            !PAGE && h('button', { disabled: !!state.busy, title: T.briefHint, onclick: () => act('brief') }, state.busy === 'brief' ? h('span', { class: 'spin' }, '↻') : null, state.busy === 'brief' ? ' ' : null, T.brief),
           ),
+          !PAGE && h('button', { disabled: !!state.busy, title: T.briefHint, onclick: () => act('brief') }, state.busy === 'brief' ? h('span', { class: 'spin' }, '↻') : null, state.busy === 'brief' ? ' ' : null, T.brief),
+        ],
+        h('a', { class: 'open-jira', href: t.url, title: t.url }, external(), T.openJira),
+      ),
+      PAGE && !t.folder && h('p', { class: 'faint' }, T.pageNoSend),
       state.note && h('p', { class: 'note' }, state.note),
       state.error && h('p', { class: 'bad' }, state.error),
       h('div', { class: 'whole' }, main, side),

@@ -1,5 +1,9 @@
 # Journal des modifications
 
+## 0.26.0 · 2026-12-14
+
+- Un bouton « Ouvrir dans Jira » sur un ticket l’ouvre dans le navigateur
+
 ## 0.25.0 · 2026-12-14
 
 - Le statut d’un ticket se change depuis son détail : cliquez dessus pour choisir l’un des statuts que Jira permet depuis celui-ci
