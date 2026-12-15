@@ -356,8 +356,66 @@ fn reply(account: &Account, key: &str, parent: &str, body: &Value) -> Result<(),
     if body["type"] != "doc" || body["content"].as_array().is_none_or(Vec::is_empty) {
         return Err("The reply is empty.".into());
     }
-    call(account, "POST", &format!("/rest/api/3/issue/{key}/comment"), Some(json!({ "body": body, "parentId": parent })))?;
+    let mut payload = json!({ "body": body });
+    if !parent.is_empty() {
+        payload["parentId"] = json!(parent);
+    }
+    call(account, "POST", &format!("/rest/api/3/issue/{key}/comment"), Some(payload))?;
     Ok(())
+}
+
+fn describe(account: &Account, key: &str, body: &Value) -> Result<(), String> {
+    if !jira::ticket_key(key) {
+        return Err(format!("{key} is not a Jira key."));
+    }
+    if body["type"] != "doc" || body["content"].as_array().is_none() {
+        return Err("The description is not a document.".into());
+    }
+    let description = if body["content"].as_array().is_some_and(Vec::is_empty) { Value::Null } else { body.clone() };
+    call(account, "PUT", &format!("/rest/api/3/issue/{key}"), Some(json!({ "fields": { "description": description } })))?;
+    Ok(())
+}
+
+const MAX_UPLOAD: usize = 20 * 1024 * 1024;
+
+fn upload(account: &Account, key: &str, name: &str, mime: &str, data: &str) -> Result<Value, String> {
+    if !jira::ticket_key(key) {
+        return Err(format!("{key} is not a Jira key."));
+    }
+    let bytes = base64::engine::general_purpose::STANDARD.decode(data).map_err(|_| "The file could not be read.".to_string())?;
+    if bytes.is_empty() || bytes.len() > MAX_UPLOAD {
+        return Err("The file is empty or larger than 20 MB.".into());
+    }
+    let name = jira::file_name(name);
+    let mime = if mime.is_empty() || !mime.chars().all(|c| c.is_ascii_graphic()) { "application/octet-stream" } else { mime };
+    let (boundary, body) = jira::multipart(&name, mime, &bytes);
+    let mut req = request(account, "POST", &format!("/rest/api/3/issue/{key}/attachments"), None);
+    req.headers.retain(|(k, _)| k != "Content-Type");
+    req.headers.push(("Content-Type".into(), format!("multipart/form-data; boundary={boundary}")));
+    req.headers.push(("X-Atlassian-Token".into(), "no-check".into()));
+    let answer = host::upload(&req, &body)?;
+    if !(200..300).contains(&answer.status) {
+        return Err(jira::jira_error(answer.status, &answer.body));
+    }
+    let list: Value = serde_json::from_str(&answer.body).map_err(|e| e.to_string())?;
+    let id = jira::custom_value(&list[0]["id"]);
+    if id.is_empty() {
+        return Err("Jira did not return the attachment.".into());
+    }
+    let found = host::fetch(&request(account, "GET", &format!("/rest/api/3/attachment/content/{id}"), None))?;
+    let media = found
+        .headers
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case("location"))
+        .and_then(|(_, v)| jira::media_id(v))
+        .ok_or("Jira did not give the media id of the attachment.")?;
+    Ok(json!({
+        "id": id,
+        "name": jira::text(&list[0]["filename"]),
+        "mime": jira::text(&list[0]["mimeType"]),
+        "size": list[0]["size"].as_u64().unwrap_or(bytes.len() as u64),
+        "media": media,
+    }))
 }
 
 fn account_for(project: &str, key: &str) -> Result<Account, String> {
@@ -428,7 +486,7 @@ fn thumb(account: &Account, id: &str) -> Result<String, String> {
     let answer = host::fetch_bytes(&request(
         account,
         "GET",
-        &format!("/rest/api/3/attachment/thumbnail/{id}"),
+        &format!("/rest/api/3/attachment/thumbnail/{id}?redirect=false"),
         None,
     ))?;
     if answer.status != 200 {
@@ -441,7 +499,7 @@ fn image(account: &Account, id: &str) -> Result<String, String> {
     if !id.chars().all(|c| c.is_ascii_digit()) || id.is_empty() {
         return Err("Invalid attachment.".into());
     }
-    let answer = host::fetch_bytes(&request(account, "GET", &format!("/rest/api/3/attachment/content/{id}"), None))?;
+    let answer = host::fetch_bytes(&request(account, "GET", &format!("/rest/api/3/attachment/content/{id}?redirect=false"), None))?;
     if answer.status != 200 {
         return Err(format!("Jira answered {}.", answer.status));
     }
@@ -488,7 +546,7 @@ fn save(account: &Account, id: &str, name: &str) -> Result<String, String> {
         &request(
             account,
             "GET",
-            &format!("/rest/api/3/attachment/content/{id}"),
+            &format!("/rest/api/3/attachment/content/{id}?redirect=false"),
             None,
         ),
         &format!("attachments/{}/{id}/{}", account.id, jira::file_name(name)),
@@ -779,19 +837,28 @@ fn page_answer(to: &str, kind: &str, message: &Value) -> Result<Value, String> {
             inbox::read(&ids, message["all"] == true, None, message["unread"] == true);
             json!({ "type": "read" })
         }
-        "ticket" | "reply" | "transition" => {
+        "ticket" | "reply" | "describe" | "transition" => {
             if kind == "reply" {
                 reply(&account(&text("account"))?, &text("key"), &text("parent"), &message["body"])?;
+            }
+            if kind == "describe" {
+                describe(&account(&text("account"))?, &text("key"), &message["body"])?;
             }
             if kind == "transition" {
                 transition(&account(&text("account"))?, &text("key"), &text("id"))?;
             }
             let mut found = serde_json::to_value(inbox::ticket_for(&text("account"), &text("key"))?).map_err(|e| e.to_string())?;
             found["folder"] = json!(inbox::folder_of(&text("account"), &text("key")));
-            json!({ "type": match kind { "reply" => "replied", "transition" => "transitioned", _ => "ticket" }, "ticket": found })
+            json!({ "type": match kind { "reply" | "describe" => "replied", "transition" => "transitioned", _ => "ticket" }, "ticket": found })
         }
         "transitions" => transitions(&account(&text("account"))?, &text("key"))?,
         "people" => people(&account(&text("account"))?, &text("key"))?,
+        "upload" => {
+            let mut found = upload(&account(&text("account"))?, &text("key"), &text("name"), &text("mime"), &text("data"))?;
+            found["type"] = json!("uploaded");
+            found["ref"] = json!(text("ref"));
+            found
+        }
         "thumb" => json!({ "type": "thumb", "id": text("id"), "url": thumb(&account(&text("account"))?, &text("id"))? }),
         "avatar" => json!({ "type": "avatar", "src": text("src"), "url": avatar(&text("src"))? }),
         "image" => json!({ "type": "image", "id": text("id"), "url": image(&account(&text("account"))?, &text("id"))? }),
@@ -966,6 +1033,11 @@ fn answer(to: &str, kind: &str, agent: &Agent, message: &Value) -> Result<Value,
             reply(&a, &text("key"), &text("parent"), &message["body"])?;
             json!({ "type": "replied", "ticket": ticket(&a, &text("key"))? })
         }
+        "describe" => {
+            let a = account(&text("account"))?;
+            describe(&a, &text("key"), &message["body"])?;
+            json!({ "type": "replied", "ticket": ticket(&a, &text("key"))? })
+        }
         "move" => {
             let (a, key, column) = (account(&text("account"))?, text("key"), text("column"));
             let project = key.rsplit_once('-').map(|(p, _)| p).unwrap_or_default();
@@ -987,6 +1059,12 @@ fn answer(to: &str, kind: &str, agent: &Agent, message: &Value) -> Result<Value,
             json!({ "type": "transitioned", "ticket": ticket(&a, &text("key"))? })
         }
         "people" => people(&account(&text("account"))?, &text("key"))?,
+        "upload" => {
+            let mut found = upload(&account(&text("account"))?, &text("key"), &text("name"), &text("mime"), &text("data"))?;
+            found["type"] = json!("uploaded");
+            found["ref"] = json!(text("ref"));
+            found
+        }
         "thumb" => json!({ "type": "thumb", "id": text("id"), "url": thumb(&account(&text("account"))?, &text("id"))? }),
         "avatar" => json!({ "type": "avatar", "src": text("src"), "url": avatar(&text("src"))? }),
         "image" => json!({ "type": "image", "id": text("id"), "url": image(&account(&text("account"))?, &text("id"))? }),
@@ -1098,14 +1176,14 @@ impl Extension for Jira {
                 let (to, kind) = (jira::text(&message["to"]), jira::text(&message["type"]));
                 if data["panel"] == inbox::PAGE {
                     let reply = page_answer(&to, &kind, message).unwrap_or_else(|error| {
-                        json!({ "type": "error", "to": to, "for": kind, "account": message["account"], "key": message["key"], "id": message["id"], "message": error })
+                        json!({ "type": "error", "to": to, "for": kind, "account": message["account"], "key": message["key"], "id": message["id"], "ref": message["ref"], "message": error })
                     });
                     host::panel_post(inbox::PAGE, &reply.to_string());
                     return;
                 }
                 let Some(agent) = agent else { return };
                 let reply = answer(&to, &kind, &agent, message).unwrap_or_else(|error| {
-                    json!({ "type": "error", "to": to, "for": kind, "account": message["account"], "key": message["key"], "id": message["id"], "message": error })
+                    json!({ "type": "error", "to": to, "for": kind, "account": message["account"], "key": message["key"], "id": message["id"], "ref": message["ref"], "message": error })
                 });
                 post(reply);
             }

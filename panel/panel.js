@@ -103,8 +103,18 @@ const T = fr
       reply: 'Répondre',
       apply: 'Appliquer',
       unlink: 'Retirer le lien',
-      tools: { bold: 'Gras', italic: 'Italique', strike: 'Barré', code: 'Code', link: 'Lien (Ctrl+K)', bullets: 'Liste à puces', numbers: 'Liste numérotée', quote: 'Citation', block: 'Bloc de code' },
+      tools: { attach: 'Ajouter une image ou un fichier', bold: 'Gras', italic: 'Italique', strike: 'Barré', code: 'Code', link: 'Lien (Ctrl+K)', bullets: 'Liste à puces', numbers: 'Liste numérotée', quote: 'Citation', block: 'Bloc de code' },
       replyTo: (n) => `Répondre à ${n}`,
+      addComment: 'Ajouter un commentaire…',
+      sendComment: 'Commenter',
+      save: 'Enregistrer',
+      editDescription: 'Modifier la description',
+      noDescription: 'Aucune description.',
+      kept: 'Conservé tel quel, modifiable dans Jira',
+      attachHint: 'Collez ou déposez des images et des fichiers',
+      dropHere: 'Déposez pour insérer au curseur',
+      remove: 'Retirer',
+      tooBig: (n) => `${n} dépasse 20\u00a0Mo.`,
       moreFields: (n) => `${n} autre${n > 1 ? 's' : ''} champ${n > 1 ? 's' : ''}`,
       fewerFields: 'Moins de champs',
       noComment: 'Aucun commentaire.',
@@ -246,8 +256,18 @@ const T = fr
       reply: 'Reply',
       apply: 'Apply',
       unlink: 'Remove link',
-      tools: { bold: 'Bold', italic: 'Italic', strike: 'Strikethrough', code: 'Code', link: 'Link (Ctrl+K)', bullets: 'Bulleted list', numbers: 'Numbered list', quote: 'Quote', block: 'Code block' },
+      tools: { attach: 'Add an image or a file', bold: 'Bold', italic: 'Italic', strike: 'Strikethrough', code: 'Code', link: 'Link (Ctrl+K)', bullets: 'Bulleted list', numbers: 'Numbered list', quote: 'Quote', block: 'Code block' },
       replyTo: (n) => `Reply to ${n}`,
+      addComment: 'Add a comment…',
+      sendComment: 'Comment',
+      save: 'Save',
+      editDescription: 'Edit the description',
+      noDescription: 'No description.',
+      kept: 'Kept as is, edit it in Jira',
+      attachHint: 'Paste or drop images and files',
+      dropHere: 'Drop to insert at the cursor',
+      remove: 'Remove',
+      tooBig: (n) => `${n} is larger than 20 MB.`,
       moreFields: (n) => `${n} more field${n > 1 ? 's' : ''}`,
       fewerFields: 'Fewer fields',
       noComment: 'No comment.',
@@ -662,6 +682,15 @@ squadron.on((msg) => {
           send('avatar', { src })
         }
       break
+    case 'uploaded': {
+      const el = document.querySelector(`.rte-up[data-ref="${msg.ref}"]`)
+      if (!el) return
+      const media = { type: 'media', attrs: { type: 'file', id: msg.media, collection: '', alt: msg.name } }
+      el.dataset.adf = JSON.stringify(el.tagName === 'DIV' ? { type: 'mediaSingle', attrs: { layout: 'center' }, content: [media] } : { type: 'mediaInline', attrs: media.attrs })
+      el.classList.remove('loading')
+      el.closest('.rte')?.dispatchEvent(new Event('input'))
+      return
+    }
     case 'people':
       state.people[msg.project] = msg.people
       loadAvatars(msg.people)
@@ -717,7 +746,15 @@ squadron.on((msg) => {
       break
     case 'error':
       if (msg.for === 'thumb' || msg.for === 'avatar' || msg.for === 'image' || msg.for === 'people') return
-      if (msg.for === 'reply') {
+      if (msg.for === 'upload') {
+        const el = document.querySelector(`.rte-up[data-ref="${msg.ref}"]`)
+        const rte = el?.closest('.rte')
+        el?.remove()
+        if (rte) state.replyDraft = rte.innerHTML
+        state.replyError = msg.message
+        return refreshThread(state.ticket, true)
+      }
+      if (msg.for === 'reply' || msg.for === 'describe') {
         state.busy = ''
         state.replyError = msg.message
         return refreshThread(state.ticket, true)
@@ -1600,6 +1637,20 @@ function picture(f) {
   return src ? h('img', { class: 'picture', src, alt: f.name, title: f.name, onclick: open }) : h('button', { class: 'picture-wait', onclick: open }, f.name)
 }
 
+function withFiles(line) {
+  return line.split(/(\[[^\]\n]+\])/).map((part) => {
+    const f = part.startsWith('[') && state.ticket?.attachments?.find((a) => `[${a.name}]` === part)
+    if (!f) return part && inline(part)
+    return h(
+      'button',
+      { class: 'fchip', title: f.name, onclick: () => ((state.busy = `open:${f.id}`), send('open', { account: state.ticket.account, id: f.id, name: f.name })) },
+      h('span', { class: 'ext' }, (f.name.split('.').pop() || '').slice(0, 4)),
+      h('span', { class: 'nm' }, f.name),
+      h('span', { class: 'sz' }, `${Math.max(1, Math.round(f.size / 1024))} KB`),
+    )
+  })
+}
+
 const FENCE = /^\s*```/
 const HEADING = /^#{1,6}\s+(.*)$/
 const RULE = /^\s*(-{3,}|\*{3,}|_{3,})\s*$/
@@ -1681,7 +1732,7 @@ function blocks(lines) {
           {},
           para.map((l, j) => {
             const f = pictureOf(l)
-            return [j && !f ? h('br') : null, f ? picture(f) : inline(l.trimEnd())]
+            return [j && !f ? h('br') : null, f ? picture(f) : withFiles(l.trimEnd())]
           }),
         ),
       )
@@ -1717,6 +1768,42 @@ function mark(root, q) {
   }
 }
 
+function write(t, to, draft) {
+  state.replyTo = to
+  state.replyDraft = draft
+  state.replyError = ''
+  const project = t.key.split('-')[0]
+  if (!(project in state.people)) {
+    state.people[project] = null
+    send('people', { account: t.account, key: t.key })
+  }
+  refreshThread(t, true)
+}
+
+function descSection(t) {
+  const editing = state.replyTo === 'description'
+  return h(
+    'section',
+    { id: 'desc' },
+    h(
+      'h3',
+      {},
+      T.description,
+      !editing &&
+        h(
+          'button',
+          { class: 'icon edit', title: T.editDescription, 'aria-label': T.editDescription, disabled: !!state.busy, onclick: () => write(t, 'description', adfHtml(t.body)) },
+          svg('<path d="M10.5 2.5l3 3-8 8h-3v-3z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>'),
+        ),
+    ),
+    editing
+      ? editorBox(t, { placeholder: T.description, label: T.save, allowEmpty: true, submit: (body) => send('describe', { account: t.account, key: t.key, body }) })
+      : t.description
+        ? rich(t.description)
+        : h('p', { class: 'faint' }, T.noDescription),
+  )
+}
+
 function thread(t) {
   const q = foldEach(state.commentQuery.trim())
   const has = (c) => !!q && foldEach(`${c.author}\n${c.body}`).includes(q)
@@ -1732,206 +1819,15 @@ function thread(t) {
   }
   const rootOf = (c) => (c.parent && byId[c.parent] ? rootOf(byId[c.parent]) : c)
   const target = state.replyTo && byId[state.replyTo]
-  const project = t.key.split('-')[0]
-  const aim = (c) => () => {
-    state.replyTo = c.id
-    state.replyDraft = ''
-    state.replyError = ''
-      if (!(project in state.people)) {
-      state.people[project] = null
-      send('people', { account: t.account, key: t.key })
-    }
-    refreshThread(t, true)
-  }
+  const aim = (c) => () => write(t, c.id, '')
   const box = (root) => {
-    const sending = state.busy === 'reply'
-    const editor = h('div', { class: 'rte', contenteditable: sending ? 'false' : 'true', role: 'textbox', 'aria-multiline': 'true', 'data-placeholder': `${T.replyTo(target.author || '?')}…` })
-    editor.innerHTML = state.replyDraft || '<p><br></p>'
-    const filled = () => !!editor.textContent.replace(/​/g, '').trim() || !!editor.querySelector('[data-id]')
-    const go = () => {
-      const body = { type: 'doc', version: 1, content: adfBlocks(editor) }
-      if (!body.content.length || state.busy) return
-      state.busy = 'reply'
-      state.replyError = ''
-      send('reply', { account: t.account, key: t.key, parent: rootOf(target).id, body })
-      refreshThread(t)
-    }
-    const close = () => {
-      state.replyTo = null
-      state.replyDraft = ''
-      state.replyError = ''
-      refreshThread(t)
-    }
-    const changed = () => {
-      state.replyDraft = editor.innerHTML
-      editor.classList.toggle('blank', !filled())
-      button.disabled = !filled()
-      syncTools()
-    }
     const flat = target.body.replace(/\s+/g, ' ')
-    const list = h('div', { class: 'mention-list', role: 'listbox', hidden: true })
-    let found = []
-    let cur = 0
-    let at = null
-    const suggest = () => {
-      const sel = getSelection()
-      const r = sel.rangeCount && sel.isCollapsed && sel.getRangeAt(0)
-      const node = r && r.startContainer.nodeType === 3 && editor.contains(r.startContainer) && !r.startContainer.parentElement.closest('code, pre') ? r.startContainer : null
-      const before = node ? node.data.slice(0, r.startOffset) : ''
-      const m = /(?:^|\s)@([^\s@]*(?: [^\s@]*)?)$/.exec(before)
-      const q = m ? foldEach(m[1]) : null
-      found = q === null ? [] : (state.people[project] || []).filter((p) => foldEach(p.name).split(/\s+/).some((w, i, all) => all.slice(i).join(' ').startsWith(q))).slice(0, 6)
-      at = m ? { node, from: before.length - m[1].length - 1, to: r.startOffset } : null
-      cur = Math.min(cur, Math.max(found.length - 1, 0))
-      const opening = list.hidden && found.length
-      list.hidden = !found.length
-      list.replaceChildren(
-        ...found.map((p, i) =>
-          h(
-            'button',
-            { class: `mention-item${i === cur ? ' on' : ''}`, role: 'option', tabindex: '-1', onmousedown: (e) => (e.preventDefault(), pick(p)) },
-            h('span', { class: 'who sm' }, state.avatars[p.avatar] ? h('img', { src: state.avatars[p.avatar], alt: '' }) : initials(p.name)),
-            p.name,
-          ),
-        ),
-      )
-      if (opening) list.scrollIntoView({ block: 'nearest' })
-    }
-    const pick = (p) => {
-      const r = document.createRange()
-      r.setStart(at.node, at.from)
-      r.setEnd(at.node, at.to)
-      r.deleteContents()
-      const space = document.createTextNode(' ')
-      r.insertNode(space)
-      r.insertNode(h('span', { class: 'at', contenteditable: 'false', 'data-id': p.id }, `@${p.name}`))
-      r.setStartAfter(space)
-      r.collapse(true)
-      getSelection().removeAllRanges()
-      getSelection().addRange(r)
-      found = []
-      list.hidden = true
-      changed()
-    }
-    const run = (tool) => (e) => {
-      e.preventDefault()
-      if (sending) return
-      if (getSelection().rangeCount === 0 || !editor.contains(getSelection().anchorNode)) caretEnd(editor)
-      tool.run({ link })
-      changed()
-    }
-    let saved = null
-    const url = h('input', {
-      type: 'url',
-      placeholder: 'https://',
-      spellcheck: 'false',
-      onblur: () => (linkRow.hidden = true),
-      onkeydown: (e) => {
-        if (e.key === 'Enter') (e.preventDefault(), setLink(url.value))
-        if (e.key === 'Escape') (e.preventDefault(), e.stopPropagation(), restore())
-      },
+    return editorBox(t, {
+      placeholder: `${T.replyTo(target.author || '?')}…`,
+      quote: target.id !== root.id && h('div', { class: 'cmt-quote', title: flat }, h('b', {}, `↳ ${target.author}`), ' ', flat.slice(0, 160)),
+      label: T.reply,
+      submit: (body) => send('reply', { account: t.account, key: t.key, parent: rootOf(target).id, body }),
     })
-    const unlink = h('button', { type: 'button', class: 'ghost', onmousedown: (e) => (e.preventDefault(), setLink('')) }, T.unlink)
-    const linkRow = h('div', { class: 'rte-link', hidden: true }, url, unlink, h('button', { type: 'button', onmousedown: (e) => (e.preventDefault(), setLink(url.value)) }, T.apply))
-    const restore = () => {
-      editor.focus()
-      getSelection().removeAllRanges()
-      getSelection().addRange(saved)
-    }
-    function link() {
-      if (sending) return
-      if (getSelection().rangeCount === 0 || !editor.contains(getSelection().anchorNode)) caretEnd(editor)
-      saved = getSelection().getRangeAt(0).cloneRange()
-      const a = within('a')
-      url.value = a ? a.getAttribute('href') : ''
-      unlink.hidden = !a
-      linkRow.hidden = false
-      url.focus()
-      url.select()
-    }
-    const setLink = (raw) => {
-      raw = raw.trim()
-      const href = raw && (/^https?:\/\//i.test(raw) ? raw : `https://${raw}`)
-      restore()
-      const a = within('a')
-      if (a && href) a.setAttribute('href', href)
-      else if (a) a.replaceWith(...a.childNodes)
-      else if (href && !saved.collapsed) document.execCommand('createLink', false, href)
-      else if (href) {
-        const el = h('a', { href }, raw)
-        const out = document.createTextNode('\u200b')
-        saved.insertNode(el)
-        el.after(out)
-        getSelection().collapse(out, 1)
-      }
-      changed()
-    }
-    const tools = h(
-      'div',
-      { class: 'rte-tools', role: 'toolbar' },
-      TOOLS.map((tool, i) => [
-        i > 0 && TOOLS[i - 1].group !== tool.group && h('span', { class: 'rte-sep' }),
-        h('button', { type: 'button', class: 'rte-tool', 'data-tool': tool.id, title: T.tools[tool.id], 'aria-label': T.tools[tool.id], tabindex: '-1', disabled: sending, onmousedown: run(tool) }, tool.icon()),
-      ]),
-    )
-    Object.assign(editor, {
-      oninput: (e) => (e.inputType === 'insertText' && markdown(e.data), changed(), suggest()),
-      onfocus: () => document.execCommand('defaultParagraphSeparator', false, 'p'),
-      onblur: () => (list.hidden = true),
-      onpaste: (e) => {
-        e.preventDefault()
-        const text = e.clipboardData.getData('text/plain')
-        if (/^https?:\/\/\S+$/.test(text.trim()) && !getSelection().isCollapsed) document.execCommand('createLink', false, text.trim())
-        else document.execCommand('insertText', false, text)
-      },
-      onkeydown: (e) => {
-        if (found.length && !list.hidden) {
-          const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]
-          if (step) {
-            e.preventDefault()
-            cur = (cur + step + found.length) % found.length
-            return suggest()
-          }
-          if ((e.key === 'Enter' && !e.ctrlKey && !e.metaKey) || e.key === 'Tab') {
-            e.preventDefault()
-            return pick(found[cur])
-          }
-          if (e.key === 'Escape') {
-            e.preventDefault()
-            list.hidden = true
-            return
-          }
-        }
-        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-          e.preventDefault()
-          go()
-        }
-        if (e.key === 'k' && (e.ctrlKey || e.metaKey)) {
-          e.preventDefault()
-          link()
-        }
-        if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
-          const quote = within('blockquote')
-          const out = quote && !quote.textContent.trim() && document.execCommand('formatBlock', false, 'p')
-          if (out || markdown('\n')) {
-            e.preventDefault()
-            changed()
-          }
-        }
-        if (e.key === 'Escape' && !sending) close()
-      },
-    })
-    const button = h('button', { class: 'primary', disabled: sending || !filled(), onclick: go }, sending && h('span', { class: 'spin' }, '↻'), T.reply)
-    editor.classList.toggle('blank', !filled())
-    return h(
-      'div',
-      { class: 'cmt-box' },
-      target.id !== root.id && h('div', { class: 'cmt-quote', title: flat }, h('b', {}, `↳ ${target.author}`), ' ', flat.slice(0, 160)),
-      h('div', { class: `rte-field${sending ? ' off' : ''}` }, tools, linkRow, editor),
-      list,
-      state.replyError && h('p', { class: 'bad' }, state.replyError),
-      h('div', { class: 'cmt-box-foot' }, h('span', { class: 'faint mono' }, 'Ctrl+↵'), h('button', { class: 'ghost', disabled: sending, onclick: close }, T.cancel), button),
-    )
   }
   const head = (c, small) =>
     h(
@@ -1982,6 +1878,10 @@ function thread(t) {
   const el = h(
     'div',
     { class: 'thread', id: 'thread' },
+    state.replyTo === 'new'
+      ? editorBox(t, { placeholder: T.addComment, label: T.sendComment, submit: (body) => send('reply', { account: t.account, key: t.key, parent: '', body }) })
+      : h('button', { class: 'cmt-new', disabled: !!state.busy, onclick: () => write(t, 'new', '') }, T.addComment),
+    !t.comments.length && h('p', { class: 'faint' }, T.noComment),
     q && !shown.length && h('p', { class: 'faint' }, T.noCommentMatch),
     shown.map(card),
     q && shown.length > 0 && shown.length < roots.length && h('p', { class: 'faint' }, T.hiddenThreads(roots.length - shown.length)),
@@ -2094,6 +1994,7 @@ const TOOLS = [
   { id: 'numbers', group: 2, icon: () => svg('<text x="0.5" y="6" font-size="5.5" font-family="sans-serif" fill="currentColor">1</text><text x="0.5" y="13.5" font-size="5.5" font-family="sans-serif" fill="currentColor">2</text><path d="M6.5 4H14M6.5 8H14M6.5 12H14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>'), run: () => document.execCommand('insertOrderedList'), on: () => !!within('ol') },
   { id: 'quote', group: 3, icon: () => svg('<path d="M3 3v10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 5h7M7 8h7M7 11h5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>'), run: blockTool('blockquote'), on: () => !!within('blockquote') },
   { id: 'block', group: 3, icon: () => svg('<rect x="1.5" y="2.5" width="13" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M6 6 4.5 8 6 10M10 6l1.5 2L10 10" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>'), run: blockTool('pre'), on: () => !!within('pre') },
+  { id: 'attach', group: 4, icon: () => svg('<path d="M13.5 7.5 8 13a3.5 3.5 0 0 1-5-5l5.8-5.8a2.3 2.3 0 0 1 3.3 3.3L6.4 11.2a1.2 1.2 0 0 1-1.7-1.7L10 4.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>'), run: (box) => box.choose(), on: () => false },
 ]
 
 function syncTools() {
@@ -2130,7 +2031,42 @@ function adfText(text, marks) {
   return out
 }
 
+const MARK_TAGS = { strong: 'strong', em: 'em', strike: 's', underline: 'u', code: 'code' }
+
+const adfPlain = (n) => [n.text, n.attrs?.text, n.attrs?.alt, ...(n.content || []).map(adfPlain)].filter(Boolean).join(n.content?.length > 1 ? ' ' : '')
+
+function opaque(n, inline) {
+  const media = n.type === 'media' ? n : n.content?.find((c) => c.type === 'media')
+  const f = media && pictureOf(`[${media.attrs?.alt}]`)
+  const shown = f && state.images[f.id] ? h('img', { src: state.images[f.id], alt: f.name }) : adfPlain(n) || n.type
+  return h(inline ? 'span' : 'div', { class: 'rte-keep', contenteditable: 'false', title: T.kept, 'data-adf': JSON.stringify(n) }, shown)
+}
+
+function adfHtml(doc) {
+  const plainMarks = (marks = []) => marks.every((m) => (m.type === 'link' ? /^https?:\/\//.test(m.attrs?.href || '') : MARK_TAGS[m.type])) && (!marks.some((m) => m.type === 'code') || marks.every((m) => m.type === 'code' || m.type === 'link'))
+  const inline = (n) => {
+    if (n.type === 'text' && plainMarks(n.marks)) return (n.marks || []).reduceRight((child, m) => (m.type === 'link' ? h('a', { href: m.attrs.href }, child) : h(MARK_TAGS[m.type], {}, child)), n.text)
+    if (n.type === 'hardBreak') return h('br')
+    if (n.type === 'mention') return h('span', { class: 'at', contenteditable: 'false', 'data-id': n.attrs?.id }, n.attrs?.text?.startsWith('@') ? n.attrs.text : `@${n.attrs?.text || ''}`)
+    return opaque(n, true)
+  }
+  const block = (n) => {
+    const content = n.content || []
+    if (n.marks?.length) return opaque(n)
+    if (n.type === 'paragraph') return h('p', {}, content.length ? content.map(inline) : h('br'))
+    if (n.type === 'heading' && n.attrs?.level >= 1 && n.attrs.level <= 6) return h(`h${n.attrs.level}`, {}, content.map(inline))
+    if (n.type === 'bulletList' || (n.type === 'orderedList' && (n.attrs?.order ?? 1) === 1))
+      return h(n.type === 'bulletList' ? 'ul' : 'ol', {}, content.map((li) => (li.type === 'listItem' ? h('li', {}, (li.content || []).map(block)) : opaque(li))))
+    if (n.type === 'blockquote') return h('blockquote', {}, content.map(block))
+    if (n.type === 'codeBlock' && !n.attrs?.language) return h('pre', {}, content.map((c) => c.text || '').join(''))
+    return opaque(n)
+  }
+  const out = h('div', {}, (doc?.content || []).map(block))
+  return out.childNodes.length ? out.innerHTML : ''
+}
+
 function adfInline(n, marks = []) {
+  if (n.nodeType === 1 && n.dataset.adf) return [JSON.parse(n.dataset.adf)]
   if (n.nodeType === 3) {
     const text = n.data.replace(/​/g, '').replace(/ /g, ' ')
     return text ? adfText(text, marks) : []
@@ -2159,6 +2095,11 @@ function adfBlocks(parent) {
     run = []
   }
   for (const n of parent.childNodes) {
+    if (n.nodeType === 1 && n.tagName === 'DIV' && n.dataset.adf) {
+      flush()
+      out.push(JSON.parse(n.dataset.adf))
+      continue
+    }
     if (n.nodeType !== 1 || !/^(P|DIV|UL|OL|LI|BLOCKQUOTE|PRE|H[1-6])$/.test(n.tagName)) {
       run.push(...adfInline(n))
       continue
@@ -2178,13 +2119,283 @@ function adfBlocks(parent) {
       const prev = out.at(-1)
       if (prev?.type === 'codeBlock') prev.content[0].text += `\n${text}`
       else if (text.trim()) out.push({ type: 'codeBlock', content: [{ type: 'text', text }] })
+    } else if (n.tagName === 'P') {
+      const content = adfBlocks(n)
+      out.push(...(content.length ? content : [{ type: 'paragraph', content: [] }]))
+    } else if (/^H[1-6]$/.test(n.tagName)) {
+      for (const b of adfBlocks(n)) out.push(b.type === 'paragraph' ? { type: 'heading', attrs: { level: Number(n.tagName[1]) }, content: b.content } : b)
     } else out.push(...adfBlocks(n))
   }
   flush()
   return out
 }
 
+function editorBox(t, { placeholder, quote, label, submit, allowEmpty }) {
+  const project = t.key.split('-')[0]
+  const sending = state.busy === 'reply'
+  const editor = h('div', { class: 'rte', contenteditable: sending ? 'false' : 'true', role: 'textbox', 'aria-multiline': 'true', 'data-placeholder': placeholder })
+  editor.innerHTML = state.replyDraft || '<p><br></p>'
+  const filled = () => !!editor.textContent.replace(/​/g, '').trim() || !!editor.querySelector('[data-id], [data-adf], .rte-up')
+  const pending = () => !!editor.querySelector('.rte-up.loading')
+  const ready = () => !pending() && (allowEmpty || filled())
+  const go = () => {
+    const content = adfBlocks(editor)
+    const empty = (b) => b?.type === 'paragraph' && !b.content.length
+    while (empty(content[0])) content.shift()
+    while (empty(content.at(-1))) content.pop()
+    const body = { type: 'doc', version: 1, content }
+    if ((!body.content.length && !allowEmpty) || state.busy || pending()) return
+    state.busy = 'reply'
+    state.replyError = ''
+    submit(body)
+    refreshThread(t)
+  }
+  const close = () => {
+    state.replyTo = null
+    state.replyDraft = ''
+    state.replyError = ''
+    refreshThread(t)
+  }
+  const changed = () => {
+    state.replyDraft = editor.innerHTML
+    editor.classList.toggle('blank', !filled())
+    button.disabled = !ready()
+    syncTools()
+  }
+  const attach = (files) => {
+    const sel = getSelection()
+    const r = sel.rangeCount && editor.contains(sel.getRangeAt(0).startContainer) ? sel.getRangeAt(0) : null
+    for (const file of files) {
+      if (file.size > 20 * 1024 * 1024) {
+        state.replyError = T.tooBig(file.name)
+        return refreshThread(t, true)
+      }
+      const ref = `up${Date.now()}${Math.random().toString(36).slice(2, 8)}`
+      const x = h('button', { type: 'button', class: 'rte-up-x', title: T.remove, 'aria-label': T.remove }, '×')
+      const image = /^image\/(png|jpe?g|gif|webp)$/.test(file.type)
+      const el = image
+        ? h('div', { class: 'rte-up rte-img loading', contenteditable: 'false', 'data-ref': ref }, h('img', { alt: file.name }), x)
+        : h('span', { class: 'rte-up rte-file loading', contenteditable: 'false', 'data-ref': ref }, h('span', { class: 'ext' }, (file.name.split('.').pop() || '').slice(0, 4)), h('span', { class: 'nm' }, file.name), h('span', { class: 'sz' }, `${Math.max(1, Math.round(file.size / 1024))} KB`), x)
+      if (image) {
+        let b = r ? r.startContainer : editor.lastChild
+        while (b && b.parentNode !== editor) b = b.parentNode
+        if (b) b.after(el)
+        else editor.append(el)
+        if (!el.nextSibling) el.after(h('p', {}, h('br')))
+      } else if (r) {
+        const space = document.createTextNode(' ')
+        r.insertNode(space)
+        r.insertNode(el)
+        r.setStartAfter(space)
+        r.collapse(true)
+      } else (editor.lastElementChild || editor).append(el, ' ')
+      const reader = new FileReader()
+      reader.onload = () => {
+        const img = document.querySelector(`[data-ref="${ref}"] img`)
+        if (img) img.src = reader.result
+        changed()
+        send('upload', { account: t.account, key: t.key, ref, name: file.name, mime: file.type, data: String(reader.result).split(',')[1] || '' })
+      }
+      reader.readAsDataURL(file)
+    }
+    changed()
+  }
+  const picker = h('input', { type: 'file', multiple: true, hidden: true, onchange: () => (attach([...picker.files]), (picker.value = '')) })
+  const choose = () => picker.click()
+  const list = h('div', { class: 'mention-list', role: 'listbox', hidden: true })
+  let found = []
+  let cur = 0
+  let at = null
+  const suggest = () => {
+    const sel = getSelection()
+    const r = sel.rangeCount && sel.isCollapsed && sel.getRangeAt(0)
+    const node = r && r.startContainer.nodeType === 3 && editor.contains(r.startContainer) && !r.startContainer.parentElement.closest('code, pre') ? r.startContainer : null
+    const before = node ? node.data.slice(0, r.startOffset) : ''
+    const m = /(?:^|\s)@([^\s@]*(?: [^\s@]*)?)$/.exec(before)
+    const q = m ? foldEach(m[1]) : null
+    found = q === null ? [] : (state.people[project] || []).filter((p) => foldEach(p.name).split(/\s+/).some((w, i, all) => all.slice(i).join(' ').startsWith(q))).slice(0, 6)
+    at = m ? { node, from: before.length - m[1].length - 1, to: r.startOffset } : null
+    cur = Math.min(cur, Math.max(found.length - 1, 0))
+    const opening = list.hidden && found.length
+    list.hidden = !found.length
+    list.replaceChildren(
+      ...found.map((p, i) =>
+        h(
+          'button',
+          { class: `mention-item${i === cur ? ' on' : ''}`, role: 'option', tabindex: '-1', onmousedown: (e) => (e.preventDefault(), pick(p)) },
+          h('span', { class: 'who sm' }, state.avatars[p.avatar] ? h('img', { src: state.avatars[p.avatar], alt: '' }) : initials(p.name)),
+          p.name,
+        ),
+      ),
+    )
+    if (opening) list.scrollIntoView({ block: 'nearest' })
+  }
+  const pick = (p) => {
+    const r = document.createRange()
+    r.setStart(at.node, at.from)
+    r.setEnd(at.node, at.to)
+    r.deleteContents()
+    const space = document.createTextNode(' ')
+    r.insertNode(space)
+    r.insertNode(h('span', { class: 'at', contenteditable: 'false', 'data-id': p.id }, `@${p.name}`))
+    r.setStartAfter(space)
+    r.collapse(true)
+    getSelection().removeAllRanges()
+    getSelection().addRange(r)
+    found = []
+    list.hidden = true
+    changed()
+  }
+  const run = (tool) => (e) => {
+    e.preventDefault()
+    if (sending) return
+    if (getSelection().rangeCount === 0 || !editor.contains(getSelection().anchorNode)) caretEnd(editor)
+    tool.run({ link, choose })
+    changed()
+  }
+  let saved = null
+  const url = h('input', {
+    type: 'url',
+    placeholder: 'https://',
+    spellcheck: 'false',
+    onblur: () => (linkRow.hidden = true),
+    onkeydown: (e) => {
+      if (e.key === 'Enter') (e.preventDefault(), setLink(url.value))
+      if (e.key === 'Escape') (e.preventDefault(), e.stopPropagation(), restore())
+    },
+  })
+  const unlink = h('button', { type: 'button', class: 'ghost', onmousedown: (e) => (e.preventDefault(), setLink('')) }, T.unlink)
+  const linkRow = h('div', { class: 'rte-link', hidden: true }, url, unlink, h('button', { type: 'button', onmousedown: (e) => (e.preventDefault(), setLink(url.value)) }, T.apply))
+  const restore = () => {
+    editor.focus()
+    getSelection().removeAllRanges()
+    getSelection().addRange(saved)
+  }
+  function link() {
+    if (sending) return
+    if (getSelection().rangeCount === 0 || !editor.contains(getSelection().anchorNode)) caretEnd(editor)
+    saved = getSelection().getRangeAt(0).cloneRange()
+    const a = within('a')
+    url.value = a ? a.getAttribute('href') : ''
+    unlink.hidden = !a
+    linkRow.hidden = false
+    url.focus()
+    url.select()
+  }
+  const setLink = (raw) => {
+    raw = raw.trim()
+    const href = raw && (/^https?:\/\//i.test(raw) ? raw : `https://${raw}`)
+    restore()
+    const a = within('a')
+    if (a && href) a.setAttribute('href', href)
+    else if (a) a.replaceWith(...a.childNodes)
+    else if (href && !saved.collapsed) document.execCommand('createLink', false, href)
+    else if (href) {
+      const el = h('a', { href }, raw)
+      const out = document.createTextNode('\u200b')
+      saved.insertNode(el)
+      el.after(out)
+      getSelection().collapse(out, 1)
+    }
+    changed()
+  }
+  const tools = h(
+    'div',
+    { class: 'rte-tools', role: 'toolbar' },
+    TOOLS.map((tool, i) => [
+      i > 0 && TOOLS[i - 1].group !== tool.group && h('span', { class: 'rte-sep' }),
+      h('button', { type: 'button', class: 'rte-tool', 'data-tool': tool.id, title: T.tools[tool.id], 'aria-label': T.tools[tool.id], tabindex: '-1', disabled: sending, onmousedown: run(tool) }, tool.icon()),
+    ]),
+  )
+  Object.assign(editor, {
+    oninput: (e) => (e.inputType === 'insertText' && markdown(e.data), changed(), suggest()),
+    onfocus: () => document.execCommand('defaultParagraphSeparator', false, 'p'),
+    onblur: () => (list.hidden = true),
+    onmousedown: (e) => {
+      const x = e.target.closest('.rte-up-x')
+      if (!x || sending) return
+      e.preventDefault()
+      x.parentElement.remove()
+      changed()
+    },
+    ondragover: (e) => {
+      if (![...e.dataTransfer.types].includes('Files') || sending) return
+      e.preventDefault()
+      field.classList.add('drop')
+    },
+    ondragleave: () => field.classList.remove('drop'),
+    ondrop: (e) => {
+      field.classList.remove('drop')
+      if (!e.dataTransfer.files.length || sending) return
+      e.preventDefault()
+      const r = document.caretRangeFromPoint?.(e.clientX, e.clientY)
+      if (r && editor.contains(r.startContainer)) (getSelection().removeAllRanges(), getSelection().addRange(r))
+      attach([...e.dataTransfer.files])
+    },
+    onpaste: (e) => {
+      e.preventDefault()
+      const stamp = new Date().toISOString().replace(/\D/g, '').replace(/^(\d{8})(\d{6}).*/, '$1-$2')
+      const named = (f) => (/^image\/png$/.test(f.type) && /^image\.png$/i.test(f.name) ? new File([f], `image-${stamp}.png`, { type: f.type }) : f)
+      if (e.clipboardData.files.length) return attach([...e.clipboardData.files].map(named))
+      if (!e.clipboardData.types.length)
+        return squadron.clipboard?.().then((img) => img && attach([new File([Uint8Array.from(atob(img.data), (c) => c.charCodeAt(0))], `image-${stamp}.png`, { type: img.mime })]))
+      const text = e.clipboardData.getData('text/plain')
+      if (/^https?:\/\/\S+$/.test(text.trim()) && !getSelection().isCollapsed) document.execCommand('createLink', false, text.trim())
+      else document.execCommand('insertText', false, text)
+    },
+    onkeydown: (e) => {
+      if (found.length && !list.hidden) {
+        const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]
+        if (step) {
+          e.preventDefault()
+          cur = (cur + step + found.length) % found.length
+          return suggest()
+        }
+        if ((e.key === 'Enter' && !e.ctrlKey && !e.metaKey) || e.key === 'Tab') {
+          e.preventDefault()
+          return pick(found[cur])
+        }
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          list.hidden = true
+          return
+        }
+      }
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault()
+        go()
+      }
+      if (e.key === 'k' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault()
+        link()
+      }
+      if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
+        const quote = within('blockquote')
+        const out = quote && !quote.textContent.trim() && document.execCommand('formatBlock', false, 'p')
+        if (out || markdown('\n')) {
+          e.preventDefault()
+          changed()
+        }
+      }
+      if (e.key === 'Escape' && !sending) close()
+    },
+  })
+  const field = h('div', { class: `rte-field${sending ? ' off' : ''}`, 'data-drop': T.dropHere }, tools, linkRow, editor, picker)
+  const button = h('button', { class: 'primary', disabled: sending || !ready(), onclick: go }, sending && h('span', { class: 'spin' }, '↻'), label)
+  editor.classList.toggle('blank', !filled())
+  return h(
+    'div',
+    { class: 'cmt-box' },
+    quote,
+    field,
+    list,
+    state.replyError && h('p', { class: 'bad' }, state.replyError),
+    h('div', { class: 'cmt-box-foot' }, h('span', { class: 'hint' }, T.attachHint), h('span', { class: 'faint mono' }, 'Ctrl+↵'), h('button', { class: 'ghost', disabled: sending, onclick: close }, T.cancel), button),
+  )
+}
+
 function refreshThread(t, focus) {
+  document.getElementById('desc')?.replaceWith(descSection(t))
   document.getElementById('thread')?.replaceWith(thread(t))
   focusMatch(false)
   const box = focus && document.querySelector('.cmt-box .rte')
@@ -2252,7 +2463,7 @@ function ticketView() {
   const main = h(
     'div',
     { class: 'main' },
-    t.description && h('section', {}, h('h3', {}, T.description), rich(t.description)),
+    descSection(t),
     t.attachments.length > 0 &&
       h(
         'section',
@@ -2285,7 +2496,8 @@ function ticketView() {
       'section',
       {},
       h('h3', {}, T.comments, h('small', {}, t.comments.length)),
-      t.comments.length ? [h('div', { class: 'tools flat' }, search, h('span', { class: 'segments' }, sort(true, T.newest), sort(false, T.oldest))), thread(t)] : h('p', { class: 'faint' }, T.noComment),
+      t.comments.length > 0 && h('div', { class: 'tools flat' }, search, h('span', { class: 'segments' }, sort(true, T.newest), sort(false, T.oldest))),
+      thread(t),
     ),
   )
   const side = h(

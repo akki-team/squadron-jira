@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.27.0 · 2026-12-15
+
+- Write a new comment on a ticket, and edit its description, in the same editor as replies
+- Paste, drop or pick images and files in a comment, a reply or the description: images show inline, other files as a chip, as in Jira
+- Files in comments and descriptions show as a chip that opens them
+- Needs Squadron 0.94.0
+
 ## 0.26.0 · 2026-12-14
 
 - An Open in Jira button on a ticket opens it in the browser

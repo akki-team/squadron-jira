@@ -1,5 +1,12 @@
 # Journal des modifications
 
+## 0.27.0 · 2026-12-15
+
+- Écrivez un nouveau commentaire sur un ticket et modifiez sa description, dans le même éditeur que les réponses
+- Collez, déposez ou choisissez des images et des fichiers dans un commentaire, une réponse ou la description : les images s’affichent dans le texte, les autres fichiers en vignette, comme dans Jira
+- Les fichiers des commentaires et descriptions s’affichent en vignette qui les ouvre
+- Nécessite Squadron 0.94.0
+
 ## 0.26.0 · 2026-12-14
 
 - Un bouton « Ouvrir dans Jira » sur un ticket l’ouvre dans le navigateur

@@ -77,6 +77,7 @@ pub struct Ticket {
     pub sprint: String,
     pub updated: String,
     pub description: String,
+    pub body: Value,
     pub subtasks: Vec<Link>,
     pub links: Vec<Link>,
     pub attachments: Vec<File>,
@@ -255,7 +256,7 @@ fn names(list: &Value, field: &str) -> Vec<String> {
         .collect()
 }
 
-fn custom_value(value: &Value) -> String {
+pub fn custom_value(value: &Value) -> String {
     match value {
         Value::Null => String::new(),
         Value::String(s) => s.clone(),
@@ -377,6 +378,7 @@ pub fn ticket(issue: &Value, comments: Vec<Comment>, account: &str, site: &str) 
         sprint,
         updated: text(&f["updated"]),
         description: adf(&f["description"]).trim().to_string(),
+        body: f["description"].clone(),
         subtasks: f["subtasks"]
             .as_array()
             .into_iter()
@@ -782,6 +784,23 @@ pub fn projects_in(text: &str) -> Vec<String> {
     keys
 }
 
+pub fn multipart(name: &str, mime: &str, bytes: &[u8]) -> (String, Vec<u8>) {
+    let mut boundary = format!("squadron-{:016x}", bytes.len() as u64 ^ 0x5bd1_e995_7f4a_7c15);
+    while bytes.windows(boundary.len()).any(|w| w == boundary.as_bytes()) {
+        boundary.push('x');
+    }
+    let quoted = name.replace(['"', '\r', '\n'], "_");
+    let mut body = format!("--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{quoted}\"\r\nContent-Type: {mime}\r\n\r\n").into_bytes();
+    body.extend_from_slice(bytes);
+    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    (boundary, body)
+}
+
+pub fn media_id(location: &str) -> Option<String> {
+    let id = location.split("/file/").nth(1)?.split(['/', '?']).next()?;
+    (id.len() == 36 && id.chars().all(|c| c.is_ascii_hexdigit() || c == '-')).then(|| id.to_string())
+}
+
 pub fn file_name(name: &str) -> String {
     let clean: String = name
         .chars()
@@ -1043,6 +1062,20 @@ mod tests {
                 "issuelinks": [{ "type": { "outward": "blocks", "inward": "is blocked by" }, "outwardIssue": { "key": "RING-13", "fields": { "summary": "Refunds", "status": { "name": "To Do" } } } }]
             }
         })
+    }
+
+    #[test]
+    fn builds_a_multipart_body_and_reads_the_media_id() {
+        let (boundary, body) = multipart("a\"b.png", "image/png", b"PNG");
+        let text = String::from_utf8(body).unwrap();
+        assert!(text.starts_with(&format!("--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a_b.png\"\r\nContent-Type: image/png\r\n\r\nPNG\r\n--{boundary}--\r\n")));
+        let (b2, _) = multipart("x", "text/plain", boundary.as_bytes());
+        assert_ne!(b2, boundary);
+        assert_eq!(
+            media_id("https://api.media.atlassian.com/file/0e6f2b3a-1c2d-4e5f-8a9b-0c1d2e3f4a5b/binary?token=t&client=c").as_deref(),
+            Some("0e6f2b3a-1c2d-4e5f-8a9b-0c1d2e3f4a5b")
+        );
+        assert_eq!(media_id("https://acme.atlassian.net/secure/attachment/1/x.png"), None);
     }
 
     #[test]

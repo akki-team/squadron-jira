@@ -6,10 +6,10 @@ A [Squadron](https://github.com/akki-team/squadron) extension that shows the ope
 
 1. In Settings › Extensions › Jira, add a Jira site: its address (`company.atlassian.net`), your email and an [API token](https://id.atlassian.com/manage-profile/security/api-tokens). **Test the connection** checks the site, the email and the token before you save them, and the list shows whether each site works. Add as many sites as you need.
 
-   Choose **Create API token**, not **Create API token with scopes**: a scoped token only works through `api.atlassian.com`, and the extension calls your site. The token has the rights of your account, and the extension only reads, so you need the Browse projects permission on the Jira projects you want.
+   Choose **Create API token**, not **Create API token with scopes**: a scoped token only works through `api.atlassian.com`, and the extension calls your site. The token has the rights of your account: you need the Browse projects permission on the Jira projects you want, and Add comments, Edit issues and Create attachments to write from the panel.
 2. Next to an agent, click **Jira** in its tools. The first time, choose the Jira projects of this Squadron project: keys found in its commits and branches come first.
 
-The panel lists the tickets of the open sprints, grouped by status, with a search and a **Mine** filter. **Board** shows them in the columns of your Jira board, in its order, with filters by project, assignee, column, type, priority and epic that fold away: open the panel in full screen for it. Drag a column header to move it; **Jira order** puts them back. A ticket shows its fields, description, subtasks, linked tickets, attachments and comments, which you can search and reply to with the ↩ button, in a rich text editor. From there, or from its card on the board:
+The panel lists the tickets of the open sprints, grouped by status, with a search and a **Mine** filter. **Board** shows them in the columns of your Jira board, in its order, with filters by project, assignee, column, type, priority and epic that fold away: open the panel in full screen for it. Drag a column header to move it; **Jira order** puts them back. A ticket shows its fields, description, subtasks, linked tickets, attachments and comments, which you can search and reply to with the ↩ button, in a rich text editor. **Add a comment…** above the thread starts a new one, and the pencil next to Description edits it. Paste, drop or pick with the paperclip images and files: they go to the ticket's attachments, images show inline and other files as a chip, as in Jira. Parts of a description the editor cannot change, such as tables, stay as they are. From there, or from its card on the board:
 
 - **Send to this agent** adds the whole ticket to the message you are writing to the agent. Its **▾** lists **New agent**, then the other open agents of the project, with a search: the agent you pick comes on screen with the ticket in its message;
 - **New agent** opens Squadron's New agent window, named after the ticket: Haiku writes the first message and Done when from the fields you keep checked, and the ticket goes with the first message. Regenerate asks Haiku again. On the board, a card's **Launch agent** does the same; once a ticket has agents, it becomes **Agent ▾**, which launches a new agent or brings back one launched from the ticket;
@@ -46,14 +46,13 @@ Agents get four tools:
 
 - `claude`, with any arguments: **Turn into an instruction** runs Claude Code on Haiku, with no tools;
 - `git`, with any arguments: reads the last commits and the branches to suggest Jira projects;
-- HTTPS requests to `api.media.atlassian.com`, where Jira sends attachments. The Jira sites you add need no permission;
 - HTTPS requests to `secure.gravatar.com` and `avatar-management--avatars.us-west-2.prod.public.atl-paas.net`, where Jira keeps people's photos, shown next to comments, the assignee and the reporter;
 - `agents: read` and `agents: activity`: the open agents of the project for **Send to this agent ▾**, and the state, the branch and the archive of the agents launched from a ticket, for the **Agent ▾** menu, and names the projects that show the Jira button;
 - `agents: show`: brings the agent you pick in those menus on screen.
 
-The API token stays in the system keyring. Squadron adds it to the requests to its own site, and the extension never reads it.
+The Jira sites you add need no permission. The API token stays in the system keyring. Squadron adds it to the requests to its own site, and the extension never reads it.
 
-Needs Squadron 0.74.0 or later.
+Needs Squadron 0.94.0 or later.
 
 ## Build
 
