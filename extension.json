@@ -1,8 +1,8 @@
 {
   "id": "jira",
-  "version": "0.26.0",
+  "version": "0.27.0",
   "api": 1,
-  "squadron": ">=0.84.0",
+  "squadron": ">=0.94.0",
   "name": { "en": "Jira", "fr": "Jira" },
   "description": {
     "en": "The open sprint of your Jira projects next to your agents, and what happens to you in Jira: read a ticket, send it to an agent or turn it into an instruction",
@@ -10,7 +10,7 @@
   },
   "logo": "logo.svg",
   "wasm": "target/wasm32-wasip2/release/jira.wasm",
-  "permissions": { "exec": ["claude", "git"], "network": ["api.media.atlassian.com", "secure.gravatar.com", "avatar-management--avatars.us-west-2.prod.public.atl-paas.net"], "agents": ["read", "activity", "show"] },
+  "permissions": { "exec": ["claude", "git"], "network": ["secure.gravatar.com", "avatar-management--avatars.us-west-2.prod.public.atl-paas.net"], "agents": ["read", "activity", "show"] },
   "contributes": {
     "accounts": {
       "label": { "en": "Jira sites", "fr": "Sites Jira" },
