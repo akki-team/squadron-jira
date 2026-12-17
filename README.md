@@ -25,8 +25,9 @@ Squadron checks your Jira sites every 2 minutes for what concerns you: a ticket 
 - the **For you** tab of the panel shows those of the agent's project;
 - opening an event shows its ticket and marks the events of that ticket read: they stay in the list until you leave the page or close the panel;
 - on the page, **New agent** starts an agent on the ticket in its Squadron project, and ▾ sends it to one of that project's open agents; a ticket whose Jira project no Squadron project follows cannot be sent from there;
+- events by the same person on the same ticket, less than 10 minutes apart, make one row, and every unread count counts rows;
 - the unread count gets a row at the top of the Overview and counts on its tab, and on the project's tab when they all belong to one project; a project that hides **Show in the Overview** leaves them to the Extensions menu;
-- the Jira button of a project counts the unread events of its Jira projects;
+- the Jira button of a project counts the unread rows of its Jira projects;
 - a system notification tells you about mentions and assignments, one by one or grouped from three.
 
 Where these show is chosen in Settings › Extensions › Jira › **Where it shows**, for every project at once.

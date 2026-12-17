@@ -262,16 +262,19 @@ pub fn view() -> Value {
         .iter()
         .map(|a| (a.id.clone(), field(a, "site")))
         .collect();
-    let list: Vec<Value> = saved()
-        .into_iter()
-        .map(|e| {
+    let saved = saved();
+    let list: Vec<Value> = saved
+        .iter()
+        .zip(events::rows(&saved))
+        .map(|(e, row)| {
             let folder = folder_of(&e.account, &e.key);
             let site = sites
                 .iter()
                 .find(|(id, _)| *id == e.account)
                 .map(|s| s.1.clone())
                 .unwrap_or_default();
-            let mut v = serde_json::to_value(&e).unwrap_or_default();
+            let mut v = serde_json::to_value(e).unwrap_or_default();
+            v["row"] = json!(row);
             v["folder"] = json!(folder);
             v["project"] = json!(folder.as_deref().map(name_of));
             v["site"] = json!(site);
@@ -290,35 +293,40 @@ fn waited(result: Result<(), String>) {
 pub fn publish() {
     let (opts, ov) = (options(), overrides());
     let list = saved();
-    let unread: Vec<&Event> = list.iter().filter(|e| e.unread).collect();
-    let placed: Vec<(&Event, Option<String>)> = unread
+    let placed: Vec<(&Event, usize, Option<String>)> = list
         .iter()
-        .map(|e| (*e, folder_of(&e.account, &e.key)))
+        .zip(events::rows(&list))
+        .filter(|(e, _)| e.unread)
+        .map(|(e, row)| (e, row, folder_of(&e.account, &e.key)))
         .collect();
+    let unread = events::count(placed.iter().map(|(_, row, _)| *row));
     for f in linked() {
-        let n = placed.iter().filter(|(_, g)| g.as_deref() == Some(f.as_str())).count();
+        let n = events::count(
+            placed
+                .iter()
+                .filter(|(_, _, g)| g.as_deref() == Some(f.as_str()))
+                .map(|(_, row, _)| *row),
+        );
         host::set_project_badge("sprint", &f, (n > 0).then(|| n.to_string()).as_deref());
     }
-    let shown: Vec<(&Event, Option<String>)> = placed
+    let shown: Vec<(&Event, usize, Option<String>)> = placed
         .into_iter()
-        .filter(|(_, f)| shown_in(&opts, &ov, f.as_deref(), "overview"))
+        .filter(|(_, _, f)| shown_in(&opts, &ov, f.as_deref(), "overview"))
         .collect();
     if shown.is_empty() {
         waited(host::set_waiting(PAGE, 0, None, None));
         host::set_badge(
             PAGE,
-            (!unread.is_empty())
-                .then(|| unread.len().to_string())
-                .as_deref(),
+            (unread > 0).then(|| unread.to_string()).as_deref(),
         );
     } else {
-        let first = shown[0].1.clone();
-        let project = first.filter(|f| shown.iter().all(|(_, g)| g.as_deref() == Some(f.as_str())));
-        let detail = events::tally(&shown.iter().map(|(e, _)| *e).collect::<Vec<_>>());
+        let first = shown[0].2.clone();
+        let project = first.filter(|f| shown.iter().all(|(_, _, g)| g.as_deref() == Some(f.as_str())));
+        let detail = events::tally(&shown.iter().map(|(e, _, _)| *e).collect::<Vec<_>>());
         host::set_badge(PAGE, None);
         waited(host::set_waiting(
             PAGE,
-            shown.len() as u32,
+            events::count(shown.iter().map(|(_, row, _)| *row)) as u32,
             Some(&detail),
             project.as_deref(),
         ));

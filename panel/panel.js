@@ -788,7 +788,7 @@ function loadAvatars(list) {
 }
 
 const ownEvents = () => (PAGE ? state.events : state.events.filter((e) => e.folder === state.project))
-const unreadCount = () => ownEvents().filter((e) => e.unread).length
+const unreadCount = () => new Set(ownEvents().filter((e) => e.unread).map((e) => e.row)).size
 const shownEvents = () => ownEvents().filter((e) => state.evFilter !== 'unread' || e.unread || state.seen.has(e.id))
 
 function markRead(list, unread = false) {
@@ -810,11 +810,10 @@ function grouped(list) {
   const out = []
   for (const e of list) {
     const prev = out.at(-1)
-    if (prev && prev.who === e.who && prev.key === e.key && prev.account === e.account && prev.last - e.at < 600000) {
+    if (prev?.row === e.row) {
       prev.list.push(e)
       prev.unread ||= e.unread
-      prev.last = e.at
-    } else out.push({ ...e, list: [e], last: e.at })
+    } else out.push({ ...e, list: [e] })
   }
   return out
 }

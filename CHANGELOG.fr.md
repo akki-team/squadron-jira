@@ -1,5 +1,9 @@
 # Journal des modifications
 
+## 0.27.1 · 2026-12-17
+
+- Les nombres de non lus correspondent aux lignes affichées : plusieurs événements d’une même personne sur un ticket en quelques minutes forment une seule ligne et comptent une fois
+
 ## 0.27.0 · 2026-12-15
 
 - Écrivez un nouveau commentaire sur un ticket et modifiez sa description, dans le même éditeur que les réponses
