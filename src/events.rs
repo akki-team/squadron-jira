@@ -420,6 +420,9 @@ mod tests {
         ];
         assert_eq!(rows(&list), [0, 0, 1, 1]);
         assert_eq!(unread_rows(&list), 2);
+        list.insert(0, by("walim", "SAYW-414", 103, true));
+        assert_eq!(unread_rows(&list), 2);
+        list.remove(0);
         list[0].unread = false;
         assert_eq!(unread_rows(&list), 2);
         list[1].unread = false;
