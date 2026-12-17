@@ -1,10 +1,11 @@
 use crate::jira::{adf, text};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub const KEEP_MS: u64 = 14 * 86_400_000;
 const CAP: usize = 400;
+const ROW_MS: u64 = 600_000;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Event {
@@ -212,6 +213,27 @@ pub fn resolve(options: &Value, overrides: &Overrides, folder: Option<&str>, opt
         .unwrap_or_else(|| options[option].as_bool().unwrap_or(true))
 }
 
+pub fn rows(list: &[Event]) -> Vec<usize> {
+    let mut row = 0;
+    let mut out = Vec::new();
+    for (i, e) in list.iter().enumerate() {
+        if let Some(p) = i.checked_sub(1).map(|i| &list[i])
+            && !(p.who == e.who
+                && p.key == e.key
+                && p.account == e.account
+                && p.at.saturating_sub(e.at) < ROW_MS)
+        {
+            row += 1;
+        }
+        out.push(row);
+    }
+    out
+}
+
+pub fn count(rows: impl Iterator<Item = usize>) -> usize {
+    rows.collect::<BTreeSet<_>>().len()
+}
+
 pub fn tally(list: &[&Event]) -> String {
     let mut parts = Vec::new();
     for (kind, one, many) in [
@@ -370,6 +392,60 @@ mod tests {
             vec!["y", "x"]
         );
         assert!(!saved[1].unread);
+    }
+
+    fn by(who: &str, key: &str, minute: u64, unread: bool) -> Event {
+        let mut e = event(&format!("{who}{key}{minute}"), minute * 60_000);
+        (e.who, e.key, e.unread) = (who.into(), key.into(), unread);
+        e
+    }
+
+    fn unread_rows(list: &[Event]) -> usize {
+        count(
+            rows(list)
+                .into_iter()
+                .zip(list)
+                .filter(|(_, e)| e.unread)
+                .map(|(r, _)| r),
+        )
+    }
+
+    #[test]
+    fn several_events_in_one_row_count_once() {
+        let mut list = vec![
+            by("walim", "SAYW-414", 101, true),
+            by("walim", "SAYW-414", 100, true),
+            by("matthieu", "SAYW-390", 91, true),
+            by("matthieu", "SAYW-390", 90, true),
+        ];
+        assert_eq!(rows(&list), [0, 0, 1, 1]);
+        assert_eq!(unread_rows(&list), 2);
+        list.insert(0, by("walim", "SAYW-414", 103, true));
+        assert_eq!(unread_rows(&list), 2);
+        list.remove(0);
+        list[0].unread = false;
+        assert_eq!(unread_rows(&list), 2);
+        list[1].unread = false;
+        assert_eq!(unread_rows(&list), 1);
+        list.insert(0, by("walim", "SAYW-414", 102, true));
+        assert_eq!(unread_rows(&list), 2);
+        list.iter_mut().for_each(|e| e.unread = false);
+        assert_eq!(unread_rows(&list), 0);
+        assert!(rows(&[]).is_empty());
+    }
+
+    #[test]
+    fn a_row_holds_one_person_on_one_ticket_less_than_ten_minutes_apart() {
+        let list = [
+            by("a", "K-1", 100, true),
+            by("a", "K-1", 91, false),
+            by("a", "K-1", 82, true),
+            by("a", "K-1", 72, true),
+            by("b", "K-1", 71, true),
+            by("a", "K-1", 70, true),
+            by("a", "K-2", 69, true),
+        ];
+        assert_eq!(rows(&list), [0, 0, 0, 1, 2, 3, 4]);
     }
 
     #[test]

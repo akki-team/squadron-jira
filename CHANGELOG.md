@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.27.1 · 2026-12-17
+
+- The unread counts match the rows you see: several events by the same person on a ticket within minutes make one row and count once
+
 ## 0.27.0 · 2026-12-15
 
 - Write a new comment on a ticket, and edit its description, in the same editor as replies
